@@ -117,7 +117,6 @@ class ProcessFile:
                     res.append(df[c].to_dict())
                     c += 1
                     continue
-
                 table = df[c].extract_tables()
                 if not table:
                     c += 1
@@ -175,6 +174,8 @@ class ProcessFile:
                             df[k].to_dict(orient="records"), data, flag=False
                         )
                     )
+                    print(f"Res with values for data written: \n\t: {res}")
+                    time.sleep(60)
                 print(f"Len of res: {len(res)}")
                 return res
             return await self.process_entries(
@@ -210,12 +211,13 @@ class ProcessFile:
         for f in self.flags:
             if f == entry["name"] or entry["name"].find(f) != -1:
                 print(f"Flag {f} found in {entry['name']}!!")
+                entry["name"] = entry["name"].replace(f, "").strip()
                 flag = True
                 break
         for rec in data:
             rec["user_id"] = entry["id"]
             if flag:
-                moved = await self.check_how_stock_mvment_occured(rec)
+                moved = await self.check_how_stock_mvment_occured(rec, entry["name"])
                 if not moved:
                     continue
                 rec = moved
@@ -227,7 +229,6 @@ class ProcessFile:
                 res = [
                     await self.process_record_find_entry(rec, clean_str(entry["name"]))
                 ]
-        print(f"Response with values: \n\t {res}")
         return res
 
     async def process_record_find_entry(self, record: dict, flag: str):
@@ -236,7 +237,7 @@ class ProcessFile:
         print("Original record with value: \n\t", record)
         infer = await self.find_model(record, flag)
         if isinstance(infer, tuple):
-            infer = await relshp.check_if_rel_is_needed(infer[1], infer[0]["m"])
+            infer = await relshp.check_if_rel_is_needed(infer[1], infer[0])
             if not infer:
                 raise ValueError(f"Error, writing to db failed failed!!")
         return infer
@@ -261,8 +262,6 @@ class ProcessFile:
 
     @staticmethod
     async def find_model(record: dict, key: str = None):
-        from utils.find_fit import find_fit_model
-
         result = await find_fit_model.find_fit_via_filename(record, key)
         if not result:
             raise ValueError(
@@ -270,34 +269,40 @@ class ProcessFile:
             )
         return result
 
-    async def check_how_stock_mvment_occured(self, record: dict):
+    async def check_how_stock_mvment_occured(self, record: dict, name: str):
         record = clean_data(record)
         for r in record.keys():
             if isinstance(record[r], str) and r in self.check:
-                for m in self.models:
-                    from utils.stmt import read_stmt
+                from utils.stmt import read_stmt
 
-                    upd = await read_stmt.read_stmt_to_dict(
-                        await read_stmt.check_if_update_or_new_entry(
-                            record, m, "barcode"
+                for m in self.models:
+                    if (
+                        not name
+                        or name == ""
+                        or name in find_fit_model.clean_m_names(m)
+                    ):
+                        upd = await read_stmt.read_stmt_to_dict(
+                            await read_stmt.check_if_update_or_new_entry(
+                                record, m, "barcode"
+                            )
                         )
-                    )
-                    if upd:
-                        for u in upd.keys():
-                            if isinstance(upd[u], int):
-                                for v in record.keys():
-                                    if isinstance(record[v], type(upd[u])):
-                                        for w in self.check[r].keys():
-                                            if w in clean_str(record[r]):
-                                                upd[u] = int(
-                                                    upd[u]
-                                                    + float(
-                                                        self.check[r][w]
-                                                        + str(record[v])
+                        if upd:
+                            for u in upd.keys():
+                                if isinstance(upd[u], int):
+                                    for v in record.keys():
+                                        if isinstance(record[v], type(upd[u])):
+                                            for w in self.check[r].keys():
+                                                if w in clean_str(record[r]):
+                                                    upd[u] = upd[u] + int(
+                                                        float(
+                                                            self.check[r][w]
+                                                            + str(record[v])
+                                                        )
                                                     )
-                                                )
-                                                return upd
+                                                    return upd
         return print("Found not movement data!!")
 
 
 proc_file = ProcessFile()
+
+from utils.find_fit import find_fit_model

@@ -108,7 +108,7 @@ class Inventory(Base):
     __tablename__ = "inventory"
 
     id = Column(GUID, default=uuid4, unique=True, nullable=False, primary_key=True)
-    category = Column(String(50), unique=False, nullable=False)
+    category = Column(String(100), unique=False, nullable=False)
     stock = Column(Integer, nullable=False, default=0)
     total = Column(Float, nullable=False, default=0)
     mode = Column(String(30), nullable=False, name="mode", default="cash")
@@ -147,7 +147,7 @@ class Catalog(Base):
     id = Column(
         GUID, unique=True, primary_key=True, nullable=False, default=uuid4, name="id"
     )
-    brand = Column(String, nullable=False, name="brand")
+    product_name = Column(String(100), nullable=False, name="product_name")
     stock = Column(Integer, nullable=False, name="stock", default=0)
     min_stock = Column(Integer, nullable=False, default=0)
     sku = Column(String(50), nullable=True, unique=True)
@@ -184,7 +184,7 @@ class Catalog(Base):
         return metadata.tables.__sizeof__()
 
     def __repr__(self):
-        return f"Catalog: (id={self.id}, brand={self.brand}, stock={self.stock}, min_stock={self.min_stock},price={self.price}, sku={self.sku}, barcode={self.barcode}, i_id={self.i_id}, created={self.created}, updated={self.updated})"
+        return f"Catalog: (id={self.id}, product_name={self.product_name}, stock={self.stock}, min_stock={self.min_stock},price={self.price}, sku={self.sku}, barcode={self.barcode}, i_id={self.i_id}, created={self.created}, updated={self.updated})"
 
 
 class Sales(Base):

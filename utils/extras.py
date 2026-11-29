@@ -69,23 +69,22 @@ def decode_json_objects(data: str):
             # raise ValueError(f"Failed to parse cleaned data payload: {cleaned_data}")
 
 
-def clean_str(data: str):
-    return data.lower().strip()
+def clean_str(data: Any):
+    return data.lower().strip() if isinstance(data, str) else data
 
 
 def clean_data(
     data: dict, flag: str = None, flags: list = ["token", "password", "otp"]
 ):
     for k in data.copy().keys():
-        if k in flags:
+        if clean_str(k) in flags:
             if not flag or flags.index(k) > 1:
                 del data[k]
         else:
-            data[clean_str(k)] = (
-                clean_str(data[k])
-                if isinstance(data[k], str) and k != "email"
-                else data[k]
-            )
+            if isinstance(data[k], str) and data[k].isalpha():
+                data[clean_str(k)] = clean_str(data[k])
+            else:
+                data[clean_str(k)] = data[k]
     return data
 
 

@@ -9,7 +9,7 @@ class FindFitToModel:
     def __init__(self):
         self.models = MODELS
         self.ts_flags = TS_FLAGS
-        self.l = "abcdefghijklmnopqrstuvwxyz"
+        self.l = 'abcdefghijklmnopqrstuvwxyz0123456789-_!@$%^&*()=+"'
 
     def find_num_meaning(self, s: str, w: float = 0):
         from cmath import sqrt
@@ -31,8 +31,25 @@ class FindFitToModel:
                                     )
         return w
 
-    def compare_meaning_a_to_b(self, a: str, b: str):
-        return len({self.find_num_meaning(clean_str(s), 0) for s in {a, b}}) == 1
+    def compare_meaning_a_to_b(self, a: str | dict, b: str | dict):
+        if isinstance(a, str):
+            return len({self.find_num_meaning(clean_str(s), 0) for s in {a, b}}) == 1
+        for k in a.keys():
+            if k in b:
+                w = self.find_num_meaning(clean_str(k))
+                x = self.find_num_meaning(clean_str(a[k]))
+                if w != x:
+                    y = self.find_num_meaning(clean_str(b[k]))
+                    if w != y:
+                        if x != y:
+                            if w * 0.8 <= x >= w:
+                                return a
+                            elif w * 0.8 <= y >= w:
+                                return b
+                        return a
+                    return b
+                return a
+        return None
 
     def fill_gaps(self, edit: str, missing: str, q: str):
         def clean_excess(e: str, query: str):
@@ -72,7 +89,11 @@ class FindFitToModel:
     def check_if_a_compares_b(self, a: str, b: str, un_same: str = None):
         if len(a) >= len(b):
             if a != b:
-                if len(a) > len(b) and a.find(b) != -1:
+                if (
+                    len(a) > len(b)
+                    and a.find(b[: int(len(a) * 0.6)] if len(a) * 0.6 <= len(b) else b)
+                    != -1
+                ):
                     for char in a:
                         if b.find(char) == -1 or b.count(char) < a.count(char):
                             un_same = char if not un_same else un_same + char
@@ -84,8 +105,7 @@ class FindFitToModel:
     async def find_fit_via_filename(self, record: dict, name: str = None):
         if name:
             for model in self.models:
-                names = (model.__name__, model.__tablename__)
-                for n in names:
+                for n in self.clean_m_names(model):
                     if self.check_if_a_compares_b(clean_str(n), clean_str(name)):
                         return await self.find_similarity_in_columns(record, flag=n)
         return await self.find_similarity_in_columns(record)
@@ -119,9 +139,8 @@ class FindFitToModel:
                                                         rel = relshp.check_if_model_contains_relations(
                                                             x["m"]
                                                         )
-                                                        if (
-                                                            rel[0]
-                                                            == r["m"].__tablename__
+                                                        if rel[0] in self.clean_m_names(
+                                                            r["m"]
                                                         ):
                                                             for y in x["k"]:
                                                                 for z in y.keys():
@@ -145,46 +164,50 @@ class FindFitToModel:
     ):
         checked: list = []
 
-        def check_if_aliased(infer: dict, use: list = []):
-            def find_in_checked(keys: list):
+        def check_if_aliased(infer: dict):
+            def find_in_checked(keys: list, use: list = []):
                 for x in keys:
                     for y in x.keys():
                         if isinstance(x[y], str):
                             for chk in checked:
                                 if infer["m"] in chk:
-                                    if y not in chk[infer["m"]]:
-                                        if x not in use:
-                                            use.append(x)
+                                    if y not in chk[infer["m"]] and x not in use:
+                                        use.append(x)
                 return use
 
             for k in infer["k"]:
                 chck = {infer["m"]: set()}
                 if not checked or k in find_in_checked(infer["k"]):
-                    if "okay" in k and k["okay"]:
-                        infer["v"] += 1
-                        chck[infer["m"]].add(
-                            "".join([x for x in k.keys() if isinstance(k[x], str)])
-                        )
-                    checked.append(chck)
+                    try:
+                        if k["okay"]:
+                            chck[infer["m"]].add(
+                                "".join([x for x in k.keys() if isinstance(k[x], str)])
+                            )
+                        checked.append(chck)
+                    except KeyError:
+                        continue
             return infer
 
         for m in self.models:
             if not excpt or m not in excpt:
                 r = {"m": m, "k": [], "v": 0}
-                if flag == m.__tablename__:
+                if flag in self.clean_m_names(m) or flag in self.collect_cols(m):
                     r["v"] += 1
                 for col in m.__table__.c:
                     if not col.key.endswith("id"):
                         for k in record.keys():
-                            if (
-                                not k.endswith("id")
-                                and clean_str(col.key) == clean_str(k)
-                                or self.check_if_a_compares_b(
+                            if not k.endswith("id"):
+                                if self.check_if_a_compares_b(
                                     clean_str(col.key), clean_str(k)
-                                )
-                            ):
-                                r["k"].append({col.key: k})
-                                r["v"] += 1
+                                ):
+                                    r["k"].append({col.key: k})
+                                    r["v"] += 1
+                                else:
+                                    r["k"].append({col.key: k})
+                                    if not "okay" in self.flag_matching(r):
+                                        r["k"] = [
+                                            z for z in r["k"] if z != {col.key: k}
+                                        ]
                 if r["v"] and r["k"]:
                     r["v"] = len(r["k"]) - 1 if r["v"] > len(r["k"]) else r["v"]
                     if result:
@@ -241,9 +264,7 @@ class FindFitToModel:
                     if infer["m"] != r["m"] and not check_rel_exist(
                         [infer["m"], r["m"]]
                     ):
-                        infer, record = self.check_why_v_existed_toward_m(
-                            infer, r, record
-                        )
+                        infer = self.check_why_v_existed_toward_m(infer, r, record)
                 r["v"] += await self.why_infered(record, r, 0)
                 if excpt:
                     for e in excpt:
@@ -254,10 +275,11 @@ class FindFitToModel:
                             r["v"] += 1
                 for k in r["k"]:
                     for x in k.keys():
-                        if x in upd.return_keys(record.keys()):
-                            r["v"] += r["v"] / len(r["k"])
-                        else:
-                            r["v"] -= r["v"] / len(r["k"])
+                        if isinstance(k[x], str):
+                            if x in upd.return_keys(record.keys()):
+                                r["v"] += r["v"] / len(r["k"])
+                            else:
+                                r["v"] -= r["v"] / len(r["k"])
                 if not infer or r["v"] > infer["v"]:
                     infer = r
         if infer["m"].__tablename__ == "sales":
@@ -270,16 +292,14 @@ class FindFitToModel:
             return await self.normalize_attr(infer, record)
         else:
             print("[FAILED INFER]: \n\t", infer)
-            sleep(10)
             return {"error": "not enough key-data to make any connection to model"}
 
     @staticmethod
-    def flag_matching(infer: dict):
-        from pathlib import Path
-        import pandas as pd
+    def clean_m_names(m: Any):
+        return (clean_str(m.__name__), clean_str(m.__tablename__))
 
-        def clean_m_names(m: Any):
-            return (clean_str(m.__name__), clean_str(m.__tablename__))
+    def flag_matching(self, infer: dict):
+        from pathlib import Path
 
         sch_path = Path(__file__).parent.parent.resolve() / "database"
         if isinstance(sch_path, Path):
@@ -288,31 +308,72 @@ class FindFitToModel:
                     if p.is_dir():
                         for f in p.iterdir():
                             if f.is_file() and f.name.endswith(".json"):
-                                schema = pd.read_json(f).to_dict()
-                                if schema:
-                                    for s in schema.keys():
-                                        if clean_str(s) in clean_m_names(infer["m"]):
-                                            for col in infer["k"]:
-                                                for c in col.copy().keys():
-                                                    if c in schema[s]:
-                                                        if (
-                                                            clean_str(col[c])
-                                                            in [
-                                                                clean_str(x)
-                                                                for x in schema[s][c]
-                                                            ]
-                                                        ) and not "okay" in col:
-                                                            for cl in infer["k"]:
-                                                                if cl != col:
-                                                                    if (
-                                                                        c in cl
-                                                                        and not "okay"
-                                                                        in cl
-                                                                    ):
-                                                                        col["okay"] = (
-                                                                            True
-                                                                        )
-                                                                        break
+                                with f.open("r", encoding="utf-8") as file:
+                                    from json import load
+
+                                    schema = load(file)
+                                    if schema:
+                                        for s in schema.keys():
+                                            if clean_str(s) in self.clean_m_names(
+                                                infer["m"]
+                                            ):
+                                                for col in infer["k"]:
+                                                    if not "okay" in col:
+                                                        for c in col.copy().keys():
+                                                            if isinstance(col[c], str):
+                                                                if c != clean_str(
+                                                                    col[c]
+                                                                ):
+                                                                    if c in schema[s]:
+                                                                        if (
+                                                                            (
+                                                                                clean_str(
+                                                                                    col[
+                                                                                        c
+                                                                                    ]
+                                                                                )
+                                                                                in [
+                                                                                    clean_str(
+                                                                                        x
+                                                                                    )
+                                                                                    for x in schema[
+                                                                                        s
+                                                                                    ][
+                                                                                        c
+                                                                                    ]
+                                                                                ]
+                                                                            )
+                                                                            and not "okay"
+                                                                            in col
+                                                                        ):
+                                                                            for (
+                                                                                cl
+                                                                            ) in infer[
+                                                                                "k"
+                                                                            ]:
+                                                                                if (
+                                                                                    cl
+                                                                                    != col
+                                                                                ):
+                                                                                    if (
+                                                                                        c
+                                                                                        in cl
+                                                                                    ):
+                                                                                        if (
+                                                                                            not "okay"
+                                                                                            in cl
+                                                                                        ):
+                                                                                            col[
+                                                                                                "okay"
+                                                                                            ] = True
+                                                                                            infer[
+                                                                                                "v"
+                                                                                            ] += 1
+                                                                                        break
+                                                            else:
+                                                                if not "okay" in col:
+                                                                    col["okay"] = True
+                                                                    infer["v"] += 1
         return infer
 
     async def normalize_attr(self, infer: dict, record: dict, norm: dict = None):
@@ -342,9 +403,18 @@ class FindFitToModel:
                     if k[x] in record:
                         if not norm:
                             norm = {x: record[k[x]]}
-                        elif not x in norm or "okay" in k and k["okay"]:
+                        elif not x and not k[x] in norm:
                             norm[x] = record[k[x]]
-            print(f"Norm with values: \n {norm}")
+                        elif "okay" in k and k["okay"]:
+                            for l in infer["k"]:
+                                if infer["k"].index(l) < infer["k"].index(k):
+                                    if x in l and l != k:
+                                        if "okay" in l and l["okay"]:
+                                            if l != self.compare_meaning_a_to_b(k, l):
+                                                norm[x] = record[k[x]]
+                                        else:
+                                            norm[x] = record[k[x]]
+            print(f"Normalized records with values: {norm}")
             return (infer, self.fill_missing_v(record, norm))
         return await self.find_similarity_in_columns(record)
 
@@ -353,6 +423,7 @@ class FindFitToModel:
         for k in record.keys():
             if not k in norm:
                 norm[k] = record[k]
+        print("Normalized fillings with values: \n", norm)
         return clean_data(norm)
 
     @staticmethod
@@ -362,32 +433,30 @@ class FindFitToModel:
     def check_why_v_existed_toward_m(self, infer: dict, r_mod: dict, record: dict):
         def check_within_infer(keys: list, q: str):
             for k in keys:
-                if q in k.values():
-                    return k
+                for x in k.keys():
+                    if q == x or q == k[x]:
+                        return k
             return None
 
         for x in r_mod["k"]:
             if x not in infer["k"]:
                 for y in x.keys():
-                    exist = check_within_infer(infer["k"], x[y])
-                    if not exist:
-                        for col in infer["m"].__table__.c:
-                            if not col.key.endswith("id"):
-                                if isinstance(record[x[y]], col.type.python_type):
-                                    if self.collect_cols(r_mod["m"]).index(
-                                        y
-                                    ) == self.collect_cols(infer["m"]).index(col.key):
-                                        if {col.key: x[y]} not in infer["k"]:
-                                            infer["k"].append({col.key: x[y]})
-                    else:
-                        for e in exist.keys():
-                            if (
-                                isinstance(exist[e], str)
-                                and e != clean_str(exist[e])
-                                and r_mod["k"].index(x) == infer["k"].index(exist)
-                            ):
-                                infer["k"].append({col.key: x[y]})
-        return (infer, record)
+                    if isinstance(x[y], str):
+                        exist = check_within_infer(infer["k"], x[y])
+                        if not exist:
+                            for col in infer["m"].__table__.c:
+                                if not col.key.endswith("id"):
+                                    if isinstance(record[x[y]], col.type.python_type):
+                                        if self.collect_cols(r_mod["m"]).index(
+                                            y
+                                        ) == self.collect_cols(infer["m"]).index(
+                                            col.key
+                                        ):
+                                            if not check_within_infer(
+                                                infer["k"], col.key
+                                            ):
+                                                infer["k"].append({col.key: x[y]})
+        return infer
 
 
 find_fit_model = FindFitToModel()

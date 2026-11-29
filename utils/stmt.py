@@ -1,10 +1,8 @@
 import datetime
 from typing import Any
 
-from numpy import isin
-
 from database.config import create_db
-from utils.extras import clean_data, run_in_thread_pool, MODELS, TS_FLAGS, clean_str
+from utils.extras import run_in_thread_pool, MODELS, TS_FLAGS, clean_str
 
 
 class ReadStatements:
@@ -138,7 +136,7 @@ class ReadStatements:
                             (
                                 record[col.key]
                                 if not isinstance(record[col.key], str)
-                                else prev + int(float(record[col.key]))
+                                else prev + float(record[col.key])
                             ),
                         )
                 else:
@@ -173,70 +171,44 @@ class ReadStatements:
         return data
 
     @run_in_thread_pool
-    async def check_if_values_upd(
-        self, data: list | dict, nxt: dict, model: Any, flag: str = None
-    ):
+    async def check_if_data_found_in_child(self, data: list, model: Any, record: dict):
+        for d in data:
+            for m in MODELS:
+                if m != model:
+                    res = await self.read_stmt(m, d["id"])
+                    if res:
+                        res = [res] if not isinstance(res, list) else res
+                        for r in res:
+                            for k in record.keys():
+                                if upd.check_if_k_flag(k):
+                                    if isinstance(record[k], str):
+                                        if k in r and clean_str(record[k]) == clean_str(
+                                            r[k]
+                                        ):
+                                            return await self.read_stmt(
+                                                model, d["id"], flag="upd"
+                                            )
+        return print(
+            "Returning [NONE] since no value was found matching update in child!!"
+        )
+
+    @run_in_thread_pool
+    async def check_if_values_upd(self, data: list | dict, nxt: dict, model: Any):
         if data:
             data = [data] if not isinstance(data, list) else data
-            for rec in data:
+            for d in data:
                 for k in nxt.keys():
-                    if k.endswith("_id"):
-                        if (
-                            k in rec
-                            and rec[k] == nxt[k]
-                            or k in find_fit_model.collect_cols(model)
-                        ):
-                            for x in rec.keys():
-                                if not x.startswith(self.ts_flags) and not x.endswith(
-                                    "id"
-                                ):
-                                    if x in nxt:
-                                        if isinstance(
-                                            rec[x], str
-                                        ) and find_fit_model.check_if_a_compares_b(
-                                            nxt[x], rec[x]
-                                        ):
-                                            if flag:
-                                                for y in rec.keys():
-                                                    if isinstance(rec[y], str):
-                                                        for z in nxt.copy().keys():
-                                                            if (
-                                                                isinstance(
-                                                                    nxt[z], type(rec[y])
-                                                                )
-                                                                and nxt[z] == rec[y]
-                                                            ):
-                                                                if not find_fit_model.check_if_a_compares_b(
-                                                                    z, y
-                                                                ):
-                                                                    del nxt[z]
-                                            return await self.read_stmt(
-                                                model,
-                                                rec["id" if not flag else flag],
-                                                flag="upd",
-                                            )
-            from utils.rel import upd, relshp
-
-            if upd.return_keys(data[0].keys()) == upd.return_keys(
-                find_fit_model.collect_cols(model)
-            ):
-                for m in MODELS:
-                    if m != model:
-                        res = await self.read_stmt(m, data[0]["id"])
-                        if res:
-                            return await self.check_if_values_upd(
-                                res,
-                                nxt,
-                                model,
-                                relshp.check_if_model_contains_relations(m)[1],
-                            )
+                    if upd.check_if_k_flag(k):
+                        if isinstance(nxt[k], str):
+                            if k in d and clean_str(d[k]) == clean_str(nxt[k]):
+                                return await self.read_stmt(model, d["id"], flag="upd")
+            return await self.check_if_data_found_in_child(data, model, nxt)
         return None
 
     @run_in_thread_pool
     async def check_if_update_or_new_entry(
         self, data: dict, model: Any, out: str = None, flag: bool = False
     ):
-        data = clean_data(data)
         for k in data.keys():
             if k in find_fit_model.collect_cols(model):
                 if k != out and isinstance(data[k], str):
@@ -266,3 +238,4 @@ class ReadStatements:
 
 read_stmt = ReadStatements()
 from utils.find_fit import find_fit_model
+from utils.rel import upd
