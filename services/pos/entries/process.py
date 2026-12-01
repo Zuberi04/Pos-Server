@@ -216,11 +216,9 @@ class ProcessFile:
                 break
         for rec in data:
             rec["user_id"] = entry["id"]
-            if flag:
-                moved = await self.check_how_stock_mvment_occured(rec, entry["name"])
-                if not moved:
-                    continue
-                rec = moved
+            rec = (
+                self.check_how_stock_mvment_occured(rec, entry["name"]) if flag else rec
+            )
             if res:
                 res.append(
                     await self.process_record_find_entry(rec, clean_str(entry["name"]))
@@ -269,38 +267,17 @@ class ProcessFile:
             )
         return result
 
-    async def check_how_stock_mvment_occured(self, record: dict, name: str):
+    def check_how_stock_mvment_occured(self, record: dict, flag: str):
         record = clean_data(record)
+        record["flag"] = flag
         for r in record.keys():
-            if isinstance(record[r], str) and r in self.check:
-                from utils.stmt import read_stmt
-
-                for m in self.models:
-                    if (
-                        not name
-                        or name == ""
-                        or name in find_fit_model.clean_m_names(m)
-                    ):
-                        upd = await read_stmt.read_stmt_to_dict(
-                            await read_stmt.check_if_update_or_new_entry(
-                                record, m, "barcode"
-                            )
-                        )
-                        if upd:
-                            for u in upd.keys():
-                                if isinstance(upd[u], int):
-                                    for v in record.keys():
-                                        if isinstance(record[v], type(upd[u])):
-                                            for w in self.check[r].keys():
-                                                if w in clean_str(record[r]):
-                                                    upd[u] = upd[u] + int(
-                                                        float(
-                                                            self.check[r][w]
-                                                            + str(record[v])
-                                                        )
-                                                    )
-                                                    return upd
-        return print("Found not movement data!!")
+            if r in self.check:
+                for x in self.check[r].keys():
+                    if x in record:
+                        for v in record.keys():
+                            if isinstance(record[v], int):
+                                record[v] = float(self.check[r][x]) * 1 * record[v]
+        return record
 
 
 proc_file = ProcessFile()

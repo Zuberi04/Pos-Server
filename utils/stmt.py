@@ -193,15 +193,19 @@ class ReadStatements:
         )
 
     @run_in_thread_pool
-    async def check_if_values_upd(self, data: list | dict, nxt: dict, model: Any):
+    async def check_if_values_upd(
+        self, data: list | dict, nxt: dict, model: Any, flag: bool = False
+    ):
         if data:
             data = [data] if not isinstance(data, list) else data
             for d in data:
                 for k in nxt.keys():
-                    if upd.check_if_k_flag(k):
+                    if flag or upd.check_if_k_flag(k):
                         if isinstance(nxt[k], str):
                             if k in d and clean_str(d[k]) == clean_str(nxt[k]):
                                 return await self.read_stmt(model, d["id"], flag="upd")
+                if data[0].keys() == nxt.keys():
+                    return await self.check_if_values_upd(data, nxt, model, True)
             return await self.check_if_data_found_in_child(data, model, nxt)
         return None
 

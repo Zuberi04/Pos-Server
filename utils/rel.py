@@ -19,12 +19,28 @@ class FindRelationBtwData:
         exist = await self.check_if_relshp_v_exist(mod["m"], record)
         if exist:
             return await self.write_to_dependency(record, mod)
+
         tn, key = self.check_if_model_contains_relations(mod["m"])
+        prev = await read_stmt.read_stmt_to_dict(
+            await read_stmt.check_if_update_or_new_entry(record, mod["m"])
+        )
+        if prev:
+            record[key] = prev[key]
+            return await self.write_to_dependency(record, mod)
         wrote = await self.find_belongs_to(tn, record, mod["m"])
         record[key] = wrote["id"]
-        wrote.update(
-            self.raise_if_db_error(await self.update_write_or_return(mod["m"], record))
-        )
+        if self.check_if_rel_model_req_upd(
+            record,
+            wrote,
+            await read_stmt.read_stmt_to_dict(
+                await read_stmt.check_if_update_or_new_entry(record, mod["m"])
+            ),
+        ):
+            wrote.update(
+                self.raise_if_db_error(
+                    await self.update_write_or_return(mod["m"], record)
+                )
+            )
         return wrote
 
     @staticmethod
@@ -42,11 +58,10 @@ class FindRelationBtwData:
         return wrote
 
     async def write_to_dependency(self, record: dict, model: dict):
-        print(f"Writing to model: {model} with record: {record}!!")
         wrote = self.raise_if_db_error(
             await self.update_write_or_return(model["m"], record)
         )
-        if record.keys() == find_fit_model.collect_cols(model["m"]):
+        if record.keys() == upd.return_keys(find_fit_model.collect_cols(model["m"])):
             checked = self.calc_catalog_stock_if_not_found(record, model)
             if checked:
                 record = checked
@@ -55,33 +70,82 @@ class FindRelationBtwData:
                 rel = self.check_if_model_contains_relations(m)
                 if (
                     rel[0] in find_fit_model.clean_m_names(model["m"])
-                    or rel[-1] in wrote
-                ):
-                    infer = await find_fit_model.find_similarity_in_columns(
+                    and [
+                        k
+                        for k in record.keys()
+                        if clean_str(k)
+                        in upd.return_keys(find_fit_model.collect_cols(m))
+                    ]
+                ) or rel[-1] in wrote:
+                    if self.check_if_rel_model_req_upd(
                         record,
-                        (model["m"],),
-                        rel[-1] if not rel[-1] in wrote else rel[0],
-                    )
-                    while isinstance(infer, tuple) and infer[0]["m"] != m:
+                        wrote,
+                        await read_stmt.read_stmt_to_dict(
+                            await read_stmt.check_if_update_or_new_entry(record, m)
+                        ),
+                    ):
                         infer = await find_fit_model.find_similarity_in_columns(
                             record,
-                            (
-                                model["m"],
-                                infer[0]["m"],
-                            ),
-                            rel[0],
+                            (model["m"],),
+                            rel[-1] if not rel[-1] in wrote else rel[0],
                         )
-                    if isinstance(infer, tuple):
-                        if not rel[-1] in wrote:
-                            infer[-1][rel[-1]] = wrote["id"]
-                        wrote.update(
-                            self.raise_if_db_error(
-                                await self.update_write_or_return(
-                                    infer[0]["m"], infer[-1]
+
+                        while isinstance(infer, tuple) and infer[0]["m"] != m:
+                            infer = await find_fit_model.find_similarity_in_columns(
+                                record,
+                                (
+                                    model["m"],
+                                    infer[0]["m"],
+                                ),
+                                rel[-1] if not rel[-1] in wrote else rel[0],
+                            )
+                        if isinstance(infer, tuple):
+                            if not rel[-1] in wrote:
+                                infer[-1][rel[-1]] = wrote["id"]
+                            wrote.update(
+                                self.raise_if_db_error(
+                                    await self.update_write_or_return(
+                                        infer[0]["m"], infer[-1]
+                                    )
                                 )
                             )
-                        )
         return wrote
+
+    @staticmethod
+    def check_if_rel_model_req_upd(inc: dict, update: dict, r_data: dict | None):
+        def collect_prev_bfr_upd(prev: dict = {}):
+            for i in inc.keys():
+                if i in update:
+                    if isinstance(update[i], int) or i == "price":
+                        prev[i] = (
+                            update[i] - float(inc[i]) > update[i]
+                            if isinstance(inc[i], str)
+                            else True
+                        )
+            return prev
+
+        if r_data:
+            prev = collect_prev_bfr_upd({})
+            if prev:
+                for k in inc.keys():
+                    if k in prev:
+                        if isinstance(update[k], (float, int)):
+                            for p in prev.keys():
+                                if p in r_data:
+                                    if not prev[p]:
+                                        f_keys = upd.collect_foreign_keys()
+                                        for x in f_keys.keys():
+                                            if x in update:
+                                                if update[x] == r_data["id"]:
+                                                    if r_data[p] > update[p]:
+                                                        if float(inc[p]) > 0:
+                                                            return False
+                                                elif float(inc[p]) > 0:
+                                                    if update[p] * 0.1 < r_data[p]:
+                                                        return False
+                            return True
+                return False
+        return True
 
     @staticmethod
     def calc_catalog_stock_if_not_found(record: dict, mod: dict):
@@ -104,11 +168,10 @@ class FindRelationBtwData:
         return None
 
     async def find_belongs_to(self, tn: str, record: dict, mod: Any):
-        print("Writing data first to parent model then child model!!")
         if tn.endswith("tory"):
             record = est_price.calculate_cog_from_r_price(record)
         for model in self.models:
-            if model.__tablename__ == tn:
+            if tn in find_fit_model.clean_m_names(model):
                 infer = await find_fit_model.find_similarity_in_columns(
                     record, (mod,), tn
                 )

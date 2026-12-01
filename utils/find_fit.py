@@ -191,7 +191,11 @@ class FindFitToModel:
         for m in self.models:
             if not excpt or m not in excpt:
                 r = {"m": m, "k": [], "v": 0}
-                if flag in self.clean_m_names(m) or flag in self.collect_cols(m):
+                if (
+                    ("flag" in record and record["flag"])
+                    or flag in self.clean_m_names(m)
+                    or flag in self.collect_cols(m)
+                ):
                     r["v"] += 1
                 for col in m.__table__.c:
                     if not col.key.endswith("id"):
@@ -403,7 +407,7 @@ class FindFitToModel:
                     if k[x] in record:
                         if not norm:
                             norm = {x: record[k[x]]}
-                        elif not x and not k[x] in norm:
+                        elif not x in norm:
                             norm[x] = record[k[x]]
                         elif "okay" in k and k["okay"]:
                             for l in infer["k"]:
