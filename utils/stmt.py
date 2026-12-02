@@ -55,18 +55,22 @@ class ReadStatements:
     @staticmethod
     @run_in_thread_pool
     def read_stmt_to_dict(stmt: Any):
-        from sqlalchemy import inspect
+        if stmt:
+            if not isinstance(stmt, dict):
+                from sqlalchemy import inspect
 
-        try:
-            return {
-                c.key: getattr(stmt, c.key)
-                for c in inspect(stmt, raiseerr=ValueError).mapper.column_attrs
-            }
-        except ValueError:
-            return {
-                clean_str(col.key): getattr(stmt, col.key, None)
-                for col in stmt.__table__.c
-            }
+                try:
+                    return {
+                        c.key: getattr(stmt, c.key)
+                        for c in inspect(stmt, raiseerr=ValueError).mapper.column_attrs
+                    }
+                except ValueError:
+                    return {
+                        clean_str(col.key): getattr(stmt, col.key, None)
+                        for col in stmt.__table__.c
+                    }
+            return stmt
+        return None
 
     @staticmethod
     @run_in_thread_pool
@@ -78,14 +82,14 @@ class ReadStatements:
     @run_in_thread_pool
     async def write_items_to_db(self, model: Any, data: dict):
         mod = model()
-
+        print("Inserting data with values: \n\t", data)
         with create_db() as db:
             for col in mod.__table__.c:
                 if col.key in data and col.key != "id":
                     try:
                         if isinstance(data[col.key], col.type.python_type):
                             setattr(mod, col.key, data[col.key])
-                    except Exception:
+                    except NotImplementedError:
                         setattr(mod, col.key, data[col.key])
             db.add(mod)
             db.commit()
@@ -94,32 +98,39 @@ class ReadStatements:
             )
 
     @run_in_thread_pool
-    async def update_audits(self, model, data, record: dict, prev: dict = None):
-        if model in MODELS:
+    async def update_audits(
+        self, model: Any, data: dict, record: dict, prev: dict = None
+    ):
+        if isinstance(model, str):
             from services.pos.audits import audit_log
 
-            if "user_id" in data:
-                await audit_log.add_audit_log(
-                    record, data["user_id"], model.__name__, prev
-                )
-            else:
+            if not "user_id" in data:
                 from utils.rel import upd
 
-                user_id = await upd.find_user_id(record)
-                if not user_id:
-                    raise ValueError("Failed to find user id!!")
-                await audit_log.add_audit_log(record, user_id, model.__name__, prev)
+                data["user_id"] = await upd.find_user_id(record)
+                if not data["user_id"]:
+                    raise ValueError(
+                        f"Failed to find user id for record: \n\t {record}"
+                    )
+            await audit_log.add_audit_log(record, data["user_id"], model, prev)
+        else:
+            if model in MODELS:
+                for c in model.__table__.c:
+                    if c.key in data:
+                        del data[c.key]
+                return await self.update_audits(model.__name__, data, record, prev)
         return await self.delete_unneeded_data(record)
 
     @run_in_thread_pool
     async def update_db_entries(self, stmt: Any, record: dict):
+        print(f"Updating model with record: \n\t{record}")
         with create_db() as db:
             model = db.merge(stmt)
             for col in model.__table__.c:
                 prev = getattr(model, col.key)
-                if col.key in record and col.key != "id":
+                if col.key != "id" and col.key in record and record[col.key]:
                     if not isinstance(prev, (float, int)):
-                        if record[col.key] and isinstance(record[col.key], type(prev)):
+                        if isinstance(record[col.key], type(prev)):
                             setattr(model, col.key, record[col.key])
                     else:
                         setattr(
@@ -128,13 +139,19 @@ class ReadStatements:
                             (
                                 record[col.key]
                                 if not isinstance(record[col.key], str)
-                                else prev + int(float(record[col.key]))
+                                else prev + float(record[col.key])
                             ),
                         )
-                elif col.key.startswith("upd"):
-                    setattr(model, col.key, datetime.datetime.now())
                 else:
-                    setattr(model, col.key, prev)
+                    setattr(
+                        model,
+                        col.key,
+                        (
+                            prev
+                            if not col.key.startswith("upd")
+                            else datetime.datetime.now()
+                        ),
+                    )
             db.commit()
             db.refresh(model)
             return await self.update_audits(
@@ -157,42 +174,59 @@ class ReadStatements:
         return data
 
     @run_in_thread_pool
-    async def check_if_values_upd(self, data: list | dict, nxt: dict, model: Any):
+    async def check_if_data_found_in_child(self, data: list, model: Any, record: dict):
+        for d in data:
+            for m in MODELS:
+                if m != model:
+                    res = await self.read_stmt(m, d["id"])
+                    if res:
+                        res = [res] if not isinstance(res, list) else res
+                        for r in res:
+                            for k in record.keys():
+                                if upd.check_if_k_flag(k):
+                                    if isinstance(record[k], str):
+                                        if k in r and clean_str(record[k]) == clean_str(
+                                            r[k]
+                                        ):
+                                            return await self.read_stmt(
+                                                model, d["id"], flag="upd"
+                                            )
+        return print(
+            "Returning [NONE] since no value was found matching update in child!!"
+        )
+
+    @run_in_thread_pool
+    async def check_if_values_upd(
+        self, data: list | dict, nxt: dict, model: Any, flag: bool = False
+    ):
         if data:
             data = [data] if not isinstance(data, list) else data
-            for rec in data:
+            for d in data:
                 for k in nxt.keys():
-                    if (
-                        not k.startswith(self.ts_flags)
-                        and k.endswith("id")
-                        and k in rec
-                        and rec[k] == nxt[k]
-                    ):
-                        for x in rec.keys():
-                            if not x.startswith(self.ts_flags) and not x.endswith("id"):
-                                if (
-                                    isinstance(rec[x], str)
-                                    and x in nxt
-                                    and nxt[x] == rec[x]
-                                ):
-                                    return await self.read_stmt(
-                                        model, rec["id"], flag="upd"
-                                    )
+                    if flag or upd.check_if_k_flag(k):
+                        if isinstance(nxt[k], str):
+                            if k in d and clean_str(d[k]) == clean_str(nxt[k]):
+                                return await self.read_stmt(model, d["id"], flag="upd")
+                if data[0].keys() == nxt.keys():
+                    return await self.check_if_values_upd(data, nxt, model, True)
+            return await self.check_if_data_found_in_child(data, model, nxt)
         return None
 
     @run_in_thread_pool
     async def check_if_update_or_new_entry(
-        self, data: dict, model: Any, flag: bool = False
+        self, data: dict, model: Any, out: str = None, flag: bool = False
     ):
         for k in data.keys():
-            if flag or k.find("id") != -1 and isinstance(data[k], str):
-                upd = await self.check_if_values_upd(
-                    await self.read_stmt(model, data[k]), data, model
-                )
-                if upd:
-                    return upd
+            if k in find_fit_model.collect_cols(model):
+                if k != out and isinstance(data[k], str):
+                    if flag or k.endswith("_id") != -1:
+                        upd = await self.check_if_values_upd(
+                            await self.read_stmt(model, data[k]), data, model
+                        )
+                        if upd:
+                            return upd
         return (
-            await self.check_if_update_or_new_entry(data, model, True)
+            await self.check_if_update_or_new_entry(data, model, out, True)
             if not flag
             else None
         )
@@ -210,3 +244,5 @@ class ReadStatements:
 
 
 read_stmt = ReadStatements()
+from utils.find_fit import find_fit_model
+from utils.rel import upd

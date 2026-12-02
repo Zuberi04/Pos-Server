@@ -4,12 +4,13 @@ import hmac
 class OtpGeneration:
     def __init__(self):
         self.move = {1, 2, 3, 4, 5, 6, 7, 8, 9}
-        self.keys = ["fullnames", "email"]
+        self.keys = ["fullnames", "email", "keys"]
+        self.extras = "@!#$%^&*()-_=+"
 
     def check_if_validate_or_create(self, creds: dict, stmt: dict = None):
         if stmt and stmt["otp"]:
             for k in self.keys:
-                if not k in creds:
+                if not k in creds and k in stmt:
                     creds[k] = stmt[k]
             return self.validate_otp(self.create_otp(creds), stmt["otp"], creds)
         elif not "id" in creds and not stmt:
@@ -20,11 +21,12 @@ class OtpGeneration:
         from math import sqrt
 
         while (
-            not otp or len(otp) < (len(creds["fullnames"]) + len(creds["email"])) * 0.5
+            not otp
+            or len(otp)
+            < (len(creds["fullnames"]) + len(creds["email"]) + len(self.extras)) * 0.5
         ):
             if not l:
-                l = int(sqrt(len(creds["fullnames"]) + len(creds["email"])))
-            print(f"Otp with values:{otp} with an l of:{l} ")
+                l = int(sqrt(len(creds["fullnames"]) + sqrt(len(creds["email"]))))
             for k in self.keys:
                 if k in creds:
                     if l >= len(creds[k]) * 0.65:
@@ -32,10 +34,14 @@ class OtpGeneration:
                     elif not otp:
                         otp = creds[k][int(l * 0.5) : int(l * 1.5)]
                     else:
-                        y = creds[k].replace(otp, "").strip()
+                        y = "".join(char for char in creds[k] if char not in otp)
                         otp = otp + y[int(l * 0.3) : int(l * 1.2)]
+                else:
+                    for c in self.extras:
+                        if not c in otp:
+                            otp = c if not otp else otp + c
+                            break
             l += int(sqrt(len(otp)))
-        print("OTP created with value: ", otp)
         return self.create_otp_hash([c for c in otp])
 
     def create_otp_hash(self, otp: list, hash_t: dict = {}, t: str = ""):

@@ -1,11 +1,14 @@
-import pandas as pd
+import time
 from pathlib import Path
 
-from utils.extras import clean_str
+from utils.extras import clean_data, clean_str, MODELS, Any
 
 
 class ProcessFile:
     def __init__(self):
+        self.flags = {"move", "movement", "movements"}
+        self.models = MODELS
+        self.check = {"type": {"in": "+", "out": "-"}}
         self.process_types = {
             self.process_pdfs: {
                 ".pdf",
@@ -19,10 +22,14 @@ class ProcessFile:
                 ".csv",
                 ".txt",
                 ".tsv",
+            },
+            self.process_dbs: {
+                ".accdb",
+                ".odb",
+                ".mdb",
                 ".sql",
                 ".db",
             },
-            self.process_dbs: {".accdb", ".odb", ".mdb"},
             self.process_docx: {
                 ".docx",
                 ".odt",
@@ -109,7 +116,6 @@ class ProcessFile:
                     res.append(df[c].to_dict())
                     c += 1
                     continue
-
                 table = df[c].extract_tables()
                 if not table:
                     c += 1
@@ -123,66 +129,58 @@ class ProcessFile:
                     elif proc not in procs:
                         procs.append(proc)
                     t += 1
-                res.extend(await self.process_entries(procs, data["id"]))
+                res.extend(await self.process_entries(procs, data, flag=False))
                 c += 1
             if not res:
                 return await self.process_pdfs(data, "extract")
             return res
 
-    async def process_dbs(self, data: dict):
+    async def process_dbs(self, data: dict, procs: list = []):
         import pyodc
         from utils.stmt import read_stmt
 
         conn = pyodc.connect(
             r"DRIVER={MICROSOFT Access Driver (*.mdb, *.accdb)};" rf"BDQ={data['path']}"
         )
-        cursor = conn.cursor()
-        procs = []
-        for row in cursor.fetchall():
+        for row in conn.cursor().fetchall():
             procs.append(await read_stmt.read_stmt_to_dict(row))
+        return await self.process_entries(procs, data, flag=False)
 
-        return await self.process_entries(procs, data["id"])
-
-    async def process_using_dfs(self, data: dict, item: str, df: pd.DataFrame = None):
+    async def process_using_dfs(self, data: dict, item: str, df: Any = None):
+        from pandas import read_csv, read_excel, read_json, DataFrame
         from io import BytesIO
 
         buffer = BytesIO(data["file"])
-        if item.endswith(("s", "x", "sb")):
-            try:
-                df = pd.read_excel(data["path"], engine="calamine", sheet_name=None)
-            except Exception:
-                df = pd.read_excel(buffer, engine="calamine", sheet_name=None)
-
-        elif item.startswith(".js"):
-            try:
-                df = pd.read_json(data["path"], lines=False)
-            except Exception:
-                df = pd.read_json(buffer)
-        elif item.startswith((".d", ".sq")):
-            from database.config import engine
-
-            try:
-                df = pd.read_sql(data["path"], con=engine.connect())
-            except Exception:
-                df = pd.read_sql(buffer, con=engine.connect())
-        else:
-            try:
-                df = pd.read_csv(data["path"])
-            except Exception:
-                df = pd.read_csv(buffer)
-
-        if not len(df) or df is None:
-            raise ValueError("Failed to create df structure from passed file!!")
-        elif not isinstance(df, pd.DataFrame):
-            res = []
-            for k in df.keys():
-                data["name"] = k if isinstance(k, str) and k.isalpha() else data["name"]
-                res.extend(
-                    await self.process_entries(df[k].to_dict(orient="records"), data)
+        if item.find(".") != -1:
+            if not item.endswith(("sx", "lx", "ds")):
+                if not item.endswith("json"):
+                    if not item.endswith(("csv", "txt", "tsv")):
+                        return {"error": "Type of file not able to process!!"}
+                    df = read_csv(buffer)
+                else:
+                    df = read_json(buffer)
+            else:
+                df = read_excel(buffer, engine="calamine", sheet_name=None)
+            if not len(df) or df is None:
+                raise ValueError(
+                    "Failed to create df structure from passed file buffer!!"
                 )
-            print(f"Len of res: {len(res)}")
-            return res
-        return await self.process_entries(df.to_dict(orient="records"), data)
+            elif not isinstance(df, DataFrame):
+                res = []
+                for k in df.keys():
+                    data["name"] = k
+                    res.extend(
+                        await self.process_entries(
+                            df[k].to_dict(orient="records"), data, flag=False
+                        )
+                    )
+                    time.sleep(60)
+                print(f"Len of res: {len(res)}")
+                return res
+            return await self.process_entries(
+                df.to_dict(orient="records"), data, flag=False
+            )
+        return {"error": "Unsupported file type!!"}
 
     async def check_zipfile_for_pk(self, data: dict):
         from zipfile import is_zipfile, ZipFile
@@ -203,54 +201,39 @@ class ProcessFile:
         run(["rm", "-rf", f"{path}"])
         return res
 
-    async def process_entries(self, data: list, entry: dict, res: list = []):
+    async def process_entries(
+        self, data: list, entry: dict, res: list = list(), flag: bool = False
+    ):
+        from setup import update_reqs
+
+        entry["name"] = clean_str(update_reqs.format_q(entry["name"]))
+        for f in self.flags:
+            if f == entry["name"] or entry["name"].find(f) != -1:
+                print(f"Flag {f} found in {entry['name']}!!")
+                entry["name"] = entry["name"].replace(f, "").strip()
+                flag = True
+                break
         for rec in data:
             rec["user_id"] = entry["id"]
-            wrote = await self.process_record_find_entry(
-                rec,
-                clean_str(
-                    entry["name"].split(".")[0]
-                    if "." in entry["name"]
-                    else entry["name"]
-                ),
+            rec = (
+                self.check_how_stock_mvment_occured(rec, entry["name"]) if flag else rec
             )
-            if not wrote:
-                raise ValueError(f"Error, failed to write to db with val: {wrote}")
-            res.append(wrote)
+            res.append(
+                await self.process_record_find_entry(rec, clean_str(entry["name"]))
+            )
+        print(f"Res With values:\n\t {res}")
         return res
 
     async def process_record_find_entry(self, record: dict, flag: str):
         from utils.rel import relshp
 
-        print("Original record with value: \n", record)
-        infer, record = await self.find_model(record, flag)
-        wrote = await relshp.check_if_rel_is_needed(record, infer["m"])
-        if not wrote:
-            raise ValueError(f"Error, wrote failed with value: {wrote}")
-        depend = self.extract_data(record)
-        if depend:
-            if not "error" in depend:
-                tn, key = await relshp.check_if_model_contains_relations(infer["m"])
-                depend[key] = wrote["id"]
-                infer, depend = await self.find_model(depend)
-                if infer["m"].__tablename != tn:
-                    raise ValueError(
-                        f"Model inquality error from f_k: {tn} and find: {infer['m'].__tablename__}"
-                    )
-                wrote.update(await relshp.check_if_rel_is_needed(depend, infer["m"]))
-            else:
-                wrote.update(depend)
-        return wrote
-
-    def extract_data(self, record: dict):
-        for k in record.keys():
-            if k == "extras":
-                if not isinstance(record[k], dict):
-                    return {
-                        "error": "service error occured!! Retry the dependency data or original last entry!"
-                    }
-                return record[k]
-        return None
+        print("Original record with value: \n\t", record)
+        infer = await self.find_model(record, flag)
+        if isinstance(infer, tuple):
+            infer = await relshp.check_if_rel_is_needed(infer[1], infer[0])
+            if not infer:
+                raise ValueError(f"Error, writing to db failed failed!!")
+        return infer
 
     @staticmethod
     def format_row_to_dict(key: tuple | list, row: tuple | list, record: dict = {}):
@@ -272,8 +255,6 @@ class ProcessFile:
 
     @staticmethod
     async def find_model(record: dict, key: str = None):
-        from utils.find_fit import find_fit_model
-
         result = await find_fit_model.find_fit_via_filename(record, key)
         if not result:
             raise ValueError(
@@ -281,5 +262,24 @@ class ProcessFile:
             )
         return result
 
+    def check_how_stock_mvment_occured(self, record: dict, flag: str):
+        record = clean_data(record)
+        for m in self.models:
+            names = find_fit_model.clean_m_names(m)
+            for n in names:
+                if find_fit_model.check_if_a_compares_b(n, flag):
+                    record["flag"] = n
+                    break
+        for r in record.keys():
+            if r in self.check:
+                for x in self.check[r].keys():
+                    if x in record:
+                        for v in record.keys():
+                            if isinstance(record[v], int):
+                                record[v] = float(self.check[r][x]) * 1 * record[v]
+        return record
+
 
 proc_file = ProcessFile()
+
+from utils.find_fit import find_fit_model
