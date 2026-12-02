@@ -1,7 +1,6 @@
 from time import sleep
-from typing import Any
 
-from utils.extras import MODELS, clean_str, clean_data, TS_FLAGS
+from utils.extras import MODELS, clean_str, clean_data, TS_FLAGS, Any
 
 
 class FindFitToModel:
@@ -31,12 +30,12 @@ class FindFitToModel:
                                     )
         return w
 
-    def compare_meaning_a_to_b(self, a: str | dict, b: str | dict):
+    def compare_meaning_a_to_b(self, a: str | dict, b: str | dict, extra: str = None):
         if isinstance(a, str):
             return len({self.find_num_meaning(clean_str(s), 0) for s in {a, b}}) == 1
         for k in a.keys():
             if k in b:
-                w = self.find_num_meaning(clean_str(k))
+                w = self.find_num_meaning(clean_str(extra + "_" + k if extra else k))
                 x = self.find_num_meaning(clean_str(a[k]))
                 if w != x:
                     y = self.find_num_meaning(clean_str(b[k]))
@@ -91,7 +90,7 @@ class FindFitToModel:
             if a != b:
                 if (
                     len(a) > len(b)
-                    and a.find(b[: int(len(a) * 0.6)] if len(a) * 0.6 <= len(b) else b)
+                    and a.find(b[: int(len(a) * 0.6)] if len(a) * 0.7 < len(b) else b)
                     != -1
                 ):
                     for char in a:
@@ -114,12 +113,9 @@ class FindFitToModel:
         self, result: list, record: dict, excpt: tuple = None
     ):
         if result:
-            from utils.rel import relshp, read_stmt, upd
-
             for r in result:
-                data = await read_stmt.read_stmt(r["m"])
+                data = self.return_list(await read_stmt.read_stmt(r["m"]))
                 if data:
-                    data = [data] if not isinstance(data, list) else data
                     for d in data:
                         for k in d.keys():
                             if not k.endswith("id") and not len(
@@ -212,7 +208,7 @@ class FindFitToModel:
                                         r["k"] = [
                                             z for z in r["k"] if z != {col.key: k}
                                         ]
-                if r["v"] and r["k"]:
+                if r["v"] and (r["k"] or "flag" in record and record["flag"]):
                     r["v"] = len(r["k"]) - 1 if r["v"] > len(r["k"]) else r["v"]
                     if result:
                         for x in result:
@@ -237,8 +233,6 @@ class FindFitToModel:
                 if col.key in infer["k"][i]:
                     if isinstance(record[infer["k"][i][col.key]], col.type.python_type):
                         count += 1
-                        from utils.rel import upd
-
                         if col.key in upd.return_keys(record.keys()):
                             count += 1
                         elif isinstance(record[infer["k"][i][col.key]], str):
@@ -247,17 +241,24 @@ class FindFitToModel:
                         count -= 1
         return count
 
+    def check_rel_exist(self, models: tuple, r: bool = False):
+        for m in models:
+            rel = relshp.check_if_model_contains_relations(m)
+            if rel[0] not in self.clean_m_names(
+                models[models.index(m) + 1 if models.index(m) < len(models) - 1 else 0]
+            ):
+                if not r or len(models) > 2:
+                    return self.check_rel_exist(
+                        sorted(models, key=lambda x: models.index(x), reverse=True),
+                        True,
+                    )
+            else:
+                return True
+        return False
+
     async def find_greatest_potential_of_exist(
         self, result: list, record: dict, excpt: tuple = None, infer: dict = None
     ):
-        from utils.rel import upd, relshp
-
-        def check_rel_exist(models: list):
-            for m in models:
-                rel = relshp.check_if_model_contains_relations(m)
-                if rel[0] == models[-1 if m != models[-1] else 0].__tablename__:
-                    return True
-            return False
 
         def check_r_m(cols: list, keys: list):
             return len(cols) * 0.4 < len(keys) < len(cols)
@@ -265,42 +266,102 @@ class FindFitToModel:
         for r in result:
             if not infer or r["m"] != infer["m"] and r["k"]:
                 if infer:
-                    if infer["m"] != r["m"] and not check_rel_exist(
-                        [infer["m"], r["m"]]
+                    if infer["m"] != r["m"] and not self.check_rel_exist(
+                        (infer["m"], r["m"])
                     ):
                         infer = self.check_why_v_existed_toward_m(infer, r, record)
                 r["v"] += await self.why_infered(record, r, 0)
                 if excpt:
                     for e in excpt:
                         rel = relshp.check_if_model_contains_relations(e)
-                        if rel[0] == r["m"].__tablename__ or rel[
-                            1
+                        if rel[0] in self.clean_m_names(r["m"]) or rel[
+                            -1
                         ] in self.collect_cols(r["m"]):
                             r["v"] += 1
-                for k in r["k"]:
-                    for x in k.keys():
-                        if isinstance(k[x], str):
-                            if x in upd.return_keys(record.keys()):
-                                r["v"] += r["v"] / len(r["k"])
-                            else:
-                                r["v"] -= r["v"] / len(r["k"])
-                if not infer or r["v"] > infer["v"]:
-                    infer = r
+                try:
+                    if record["flag"] in self.clean_m_names(r["m"]):
+                        r["v"] += 1
+                except KeyError:
+                    pass
+                if r["v"] > 0:
+                    for k in r["k"]:
+                        for x in k.keys():
+                            if isinstance(k[x], str):
+                                if x in upd.return_keys(record.keys()):
+                                    r["v"] += r["v"] / len(r["k"])
+                                else:
+                                    r["v"] -= r["v"] / len(r["k"])
+                    if not infer or r["v"] > infer["v"]:
+                        infer = r
         if infer["m"].__tablename__ == "sales":
-            print("Infered with values: \n\t", infer)
+            print("Sales Infered with values: \n\t", infer)
             sleep(10)
         print(f"Infered: \n\t {infer} \n\t From inferences: \n\t {result}")
-        if infer["v"] >= len(infer["k"]) * 0.7 or check_r_m(
+        if infer["v"] > len(infer["k"]) or check_r_m(
             self.collect_cols(infer["m"]), infer["k"]
         ):
+            if "flag" in record and record["flag"] not in self.clean_m_names(
+                infer["m"]
+            ):
+                return await self.rel_infered_to_record_flag(infer, result, record)
             return await self.normalize_attr(infer, record)
         else:
             print("[FAILED INFER]: \n\t", infer)
             return {"error": "not enough key-data to make any connection to model"}
 
     @staticmethod
+    def return_list(data: Any):
+        if data:
+            return [data] if not isinstance(data, list) else data
+        return None
+
+    async def rel_infered_to_record_flag(
+        self, infer: dict, result: list, record: dict, f_infer: dict = None
+    ):
+        for r in result:
+            if record["flag"] in self.clean_m_names(r["m"]):
+                for x in result:
+                    if x["m"] != r["m"]:
+                        r = self.check_why_v_existed_toward_m(r, x, record)
+                f_infer = r
+                break
+        if f_infer:
+            for k in infer["k"]:
+                for m in k.keys():
+                    if k[m] in record and isinstance(record[k[m]], str):
+                        for y in f_infer["k"]:
+                            if m in y:
+                                f_infer["k"].remove(y)
+                        data = self.return_list(
+                            await read_stmt.read_stmt(infer["m"], record[k[m]])
+                        )
+                        if data:
+                            for d in data:
+                                for z in d.keys():
+                                    if z.endswith("id"):
+                                        f_data = self.return_list(
+                                            await read_stmt.read_stmt(
+                                                f_infer["m"], d[z]
+                                            )
+                                        )
+                                        if f_data:
+                                            for a in f_data:
+                                                for b in a.keys():
+                                                    if upd.check_if_k_flag(b):
+                                                        if isinstance(a[b], str):
+                                                            if (
+                                                                b not in record.keys()
+                                                            ) and a[
+                                                                b
+                                                            ] not in d.values():
+                                                                record[b] = a[b]
+                        return await self.normalize_attr(f_infer, record)
+                    break
+        return await self.normalize_attr(infer, record)
+
+    @staticmethod
     def clean_m_names(m: Any):
-        return (clean_str(m.__name__), clean_str(m.__tablename__))
+        return {clean_str(m.__name__), clean_str(m.__tablename__)}
 
     def flag_matching(self, infer: dict):
         from pathlib import Path
@@ -414,7 +475,9 @@ class FindFitToModel:
                                 if infer["k"].index(l) < infer["k"].index(k):
                                     if x in l and l != k:
                                         if "okay" in l and l["okay"]:
-                                            if l != self.compare_meaning_a_to_b(k, l):
+                                            if l != self.compare_meaning_a_to_b(
+                                                k, l, infer["m"].__tablename__
+                                            ):
                                                 norm[x] = record[k[x]]
                                         else:
                                             norm[x] = record[k[x]]
@@ -464,3 +527,4 @@ class FindFitToModel:
 
 
 find_fit_model = FindFitToModel()
+from utils.rel import upd, relshp, read_stmt

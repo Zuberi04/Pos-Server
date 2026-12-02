@@ -115,6 +115,9 @@ class ReadStatements:
             await audit_log.add_audit_log(record, data["user_id"], model, prev)
         else:
             if model in MODELS:
+                for c in model.__table__.c:
+                    if c.key in data:
+                        del data[c.key]
                 return await self.update_audits(model.__name__, data, record, prev)
         return await self.delete_unneeded_data(record)
 

@@ -1,9 +1,7 @@
 from sqlite3 import IntegrityError
-from typing import Any
 
-from utils.find_fit import find_fit_model
+from utils.find_fit import find_fit_model, Any, MODELS, TS_FLAGS, clean_str
 from utils.stmt import read_stmt
-from utils.extras import MODELS, TS_FLAGS, clean_str
 from utils.cog_pricing import est_price
 
 
@@ -19,14 +17,7 @@ class FindRelationBtwData:
         exist = await self.check_if_relshp_v_exist(mod["m"], record)
         if exist:
             return await self.write_to_dependency(record, mod)
-
         tn, key = self.check_if_model_contains_relations(mod["m"])
-        prev = await read_stmt.read_stmt_to_dict(
-            await read_stmt.check_if_update_or_new_entry(record, mod["m"])
-        )
-        if prev:
-            record[key] = prev[key]
-            return await self.write_to_dependency(record, mod)
         wrote = await self.find_belongs_to(tn, record, mod["m"])
         record[key] = wrote["id"]
         if self.check_if_rel_model_req_upd(
@@ -89,7 +80,6 @@ class FindRelationBtwData:
                             (model["m"],),
                             rel[-1] if not rel[-1] in wrote else rel[0],
                         )
-
                         while isinstance(infer, tuple) and infer[0]["m"] != m:
                             infer = await find_fit_model.find_similarity_in_columns(
                                 record,
@@ -125,26 +115,31 @@ class FindRelationBtwData:
             return prev
 
         if r_data:
-            prev = collect_prev_bfr_upd({})
-            if prev:
-                for k in inc.keys():
-                    if k in prev:
-                        if isinstance(update[k], (float, int)):
-                            for p in prev.keys():
-                                if p in r_data:
+            if not "flag" in inc or not inc["flag"]:
+                prev = collect_prev_bfr_upd({})
+                if prev:
+                    for k in inc.keys():
+                        if k in prev:
+                            if isinstance(update[k], (float, int)):
+                                for p in prev.keys():
                                     if not prev[p]:
-                                        f_keys = upd.collect_foreign_keys()
-                                        for x in f_keys.keys():
-                                            if x in update:
-                                                if update[x] == r_data["id"]:
-                                                    if r_data[p] > update[p]:
-                                                        if float(inc[p]) > 0:
+                                        if p in r_data:
+                                            f_keys = upd.collect_foreign_keys()
+                                            for x in f_keys.keys():
+                                                if x in update:
+                                                    if update[x] == r_data["id"]:
+                                                        if r_data[p] > update[p]:
+                                                            if float(inc[p]) > 0:
+                                                                if (
+                                                                    r_data[p] * 0.8
+                                                                    >= update[p]
+                                                                ):
+                                                                    return False
+                                                    elif float(inc[p]) > 0:
+                                                        if update[p] * 0.1 < r_data[p]:
                                                             return False
-                                                elif float(inc[p]) > 0:
-                                                    if update[p] * 0.1 < r_data[p]:
-                                                        return False
-                            return True
-                return False
+                                return True
+            return False
         return True
 
     @staticmethod
@@ -175,52 +170,38 @@ class FindRelationBtwData:
                 infer = await find_fit_model.find_similarity_in_columns(
                     record, (mod,), tn
                 )
-                if isinstance(infer, tuple):
-                    while isinstance(infer, tuple) and infer[0]["m"] != model:
-                        print(f"Recursing due inquality model: {infer['m']}: {model}")
-                        infer = await find_fit_model.find_similarity_in_columns(
-                            record,
-                            (
-                                infer["m"],
-                                mod,
-                            ),
-                            tn,
-                        )
-                    return (
-                        self.raise_if_db_error(
-                            await self.update_write_or_return(model, infer[1])
-                        )
-                        if isinstance(infer, tuple)
-                        else infer
+                while isinstance(infer, tuple) and infer[0]["m"] != model:
+                    print(f"Recursing due inquality model: {infer[0]['m']}: {model}")
+                    infer = await find_fit_model.find_similarity_in_columns(
+                        record,
+                        (
+                            infer[0]["m"],
+                            mod,
+                        ),
+                        tn,
                     )
-                return infer
+                return (
+                    self.raise_if_db_error(
+                        await self.update_write_or_return(model, infer[-1])
+                    )
+                    if isinstance(infer, tuple)
+                    else infer
+                )
         return None
 
-    async def check_if_relshp_v_exist(self, model: Any, record: dict):
-        for k in record.copy().keys():
+    @staticmethod
+    async def check_if_relshp_v_exist(model: Any, record: dict):
+        for k in record.keys():
             if k.endswith("id"):
-                for m in self.models:
-                    if m != model and record[k] in [
-                        id for id in await read_stmt.read_stmt(m, column="id")
+                if k in find_fit_model.collect_cols(model):
+                    if record[k] in [
+                        id for id in await read_stmt.read_stmt(model, column=k)
                     ]:
-                        record[self.check_if_model_contains_relations(model)[1]] = (
-                            record[k]
-                        )
-                        del record[k]
-                        return (m, record)
-                from utils.find_fit import find_fit_model
-
-                if (
-                    k.endswith("id")
-                    and k != "id"
-                    and k in find_fit_model.collect_cols(model)
-                ):
-                    return record
-        return None
+                        return True
+        return False
 
     async def update_write_or_return(self, model: Any, record: dict):
         try:
-            print(f"Record reeived for logging: \n\t {record}")
             update = await upd.check_if_update(record, model, model.__tablename__)
             if update:
                 if isinstance(update, tuple):
@@ -265,14 +246,16 @@ class FindUpdate:
                     prev, record, tn
                 )
                 if inqs:
+                    inqs, record = inqs
                     if not isinstance(inqs, str):
-                        if not isinstance(inqs, tuple):
-                            return inqs
-                        inqs, record = inqs
                         for k in record.keys():
                             if k in inqs and isinstance(record[k], (float, int)):
                                 record[k] = inqs[k] + str(record[k])
                     return (exist, record)
+                print(f"No inquired updates found: {inqs}")
+            print(f"Inequality lacked btw values: {record} and {prev}")
+            if "inventoryid" in record:
+                time.sleep(60)
             return prev
         return None
 
@@ -300,7 +283,6 @@ class FindUpdate:
             for k in prev.keys():
                 if self.check_if_k_flag(k) and k in record:
                     count += 1
-            print(f"Counted with keys with sum of: {count}")
             return count
 
         if prev.keys() != record.keys():
@@ -401,11 +383,9 @@ class FindUpdate:
                                                 print(
                                                     f"Deleting key: {k} and value: {rec[k]}"
                                                 )
-                                                time.sleep(2)
                                                 del rec[k]
-                    else:
-                        if not e in prev and rec:
-                            rec[e] = extra[e]
+                    elif not e in prev and rec:
+                        rec[e] = extra[e]
             f_keys = self.collect_foreign_keys({})
             if f_keys:
                 for k in f_keys.keys():
@@ -431,39 +411,37 @@ class FindUpdate:
                         if not isinstance(prev[k], (float, int)):
                             if isinstance(prev[k], str):
                                 if clean_str(prev[k]) != clean_str(record[k]):
-                                    return "replace"
+                                    return ("replace", record)
                             continue
                         l = self.check_linear_update(prev[k], record[k])
                         if l:
                             if l == "conflict":
                                 return await self.update_conflict_to_audit_logs(
-                                    record, prev, tn
+                                    record, prev, tn, k
                                 )
-                            elif l in form:
-                                if l == "replace":
-                                    return l
-                                inqs[k] = "+" if l == "update" else "-"
-                                if extra:
-                                    if k in extra:
-                                        x = self.check_linear_update(
-                                            extra[k], record[k]
-                                        )
-                                        if x:
-                                            if x == "conflict":
-                                                return await self.update_conflict_to_audit_logs(
-                                                    record, prev, tn, extra
-                                                )
-                                            elif x in form:
-                                                if x != "replace":
-                                                    if x != l:
-                                                        if form[-1] != "parent":
-                                                            inqs[k] = (
-                                                                "-"
-                                                                if inqs[k] == "+"
-                                                                else "+"
-                                                            )
-                                                        else:
-                                                            if (
+                            elif l != "replace":
+                                if l in form:
+                                    inqs[k] = "+" if l == "update" else "-"
+                                    if extra:
+                                        if k in extra:
+                                            x = self.check_linear_update(
+                                                extra[k], record[k]
+                                            )
+                                            if x:
+                                                if x == "conflict":
+                                                    return await self.update_conflict_to_audit_logs(
+                                                        record, prev, tn, extra, k
+                                                    )
+                                                elif x != "replace":
+                                                    if x in form:
+                                                        if x != l:
+                                                            if form[-1] != "parent":
+                                                                inqs[k] = (
+                                                                    "-"
+                                                                    if inqs[k] == "+"
+                                                                    else "+"
+                                                                )
+                                                            elif (
                                                                 x
                                                                 == self.check_linear_update(
                                                                     extra[k],
@@ -475,23 +453,27 @@ class FindUpdate:
                                                                     if inqs[k] == "+"
                                                                     else "+"
                                                                 )
+                                                else:
+                                                    return (l, record)
+                            else:
+                                return (l, record)
                 return (inqs, record) if inqs else None
             return await self.update_conflict_to_audit_logs(
                 record, prev, tn, extra, "date"
             )
         return None
 
-    def check_inequality(self, rec: dict, nxt: dict, c_rec: dict = None):
+    @staticmethod
+    def check_inequality(rec: dict, nxt: dict, r_rec: dict = None):
         for k in nxt.keys():
-            if k in rec and isinstance(nxt[k], type(rec[k])) and rec[k] != nxt[k]:
-                if c_rec:
-                    for x in nxt.keys():
-                        if x in c_rec and isinstance(nxt[x], type(c_rec[x])):
-                            if c_rec[x] != nxt[x]:
-                                return True
-                            elif isinstance(c_rec[x], (float, int)):
+            if k in rec:
+                if rec[k] != nxt[k]:
+                    print(f"Inequality found in {k}")
+                    if r_rec:
+                        if k in r_rec:
+                            if nxt[k] == r_rec[k]:
                                 return False
-                return True
+                    return True
         return False
 
     @staticmethod

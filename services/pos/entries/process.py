@@ -1,8 +1,7 @@
-import pandas as pd
 import time
 from pathlib import Path
 
-from utils.extras import clean_data, clean_str, MODELS
+from utils.extras import clean_data, clean_str, MODELS, Any
 
 
 class ProcessFile:
@@ -147,7 +146,8 @@ class ProcessFile:
             procs.append(await read_stmt.read_stmt_to_dict(row))
         return await self.process_entries(procs, data, flag=False)
 
-    async def process_using_dfs(self, data: dict, item: str, df: pd.DataFrame = None):
+    async def process_using_dfs(self, data: dict, item: str, df: Any = None):
+        from pandas import read_csv, read_excel, read_json, DataFrame
         from io import BytesIO
 
         buffer = BytesIO(data["file"])
@@ -156,16 +156,16 @@ class ProcessFile:
                 if not item.endswith("json"):
                     if not item.endswith(("csv", "txt", "tsv")):
                         return {"error": "Type of file not able to process!!"}
-                    df = pd.read_csv(buffer)
+                    df = read_csv(buffer)
                 else:
-                    df = pd.read_json(buffer)
+                    df = read_json(buffer)
             else:
-                df = pd.read_excel(buffer, engine="calamine", sheet_name=None)
+                df = read_excel(buffer, engine="calamine", sheet_name=None)
             if not len(df) or df is None:
                 raise ValueError(
                     "Failed to create df structure from passed file buffer!!"
                 )
-            elif not isinstance(df, pd.DataFrame):
+            elif not isinstance(df, DataFrame):
                 res = []
                 for k in df.keys():
                     data["name"] = k
@@ -174,7 +174,6 @@ class ProcessFile:
                             df[k].to_dict(orient="records"), data, flag=False
                         )
                     )
-                    print(f"Res with values for data written: \n\t: {res}")
                     time.sleep(60)
                 print(f"Len of res: {len(res)}")
                 return res
@@ -203,7 +202,7 @@ class ProcessFile:
         return res
 
     async def process_entries(
-        self, data: list, entry: dict, res: list = None, flag: bool = False
+        self, data: list, entry: dict, res: list = list(), flag: bool = False
     ):
         from setup import update_reqs
 
@@ -219,14 +218,10 @@ class ProcessFile:
             rec = (
                 self.check_how_stock_mvment_occured(rec, entry["name"]) if flag else rec
             )
-            if res:
-                res.append(
-                    await self.process_record_find_entry(rec, clean_str(entry["name"]))
-                )
-            else:
-                res = [
-                    await self.process_record_find_entry(rec, clean_str(entry["name"]))
-                ]
+            res.append(
+                await self.process_record_find_entry(rec, clean_str(entry["name"]))
+            )
+        print(f"Res With values:\n\t {res}")
         return res
 
     async def process_record_find_entry(self, record: dict, flag: str):
@@ -269,7 +264,12 @@ class ProcessFile:
 
     def check_how_stock_mvment_occured(self, record: dict, flag: str):
         record = clean_data(record)
-        record["flag"] = flag
+        for m in self.models:
+            names = find_fit_model.clean_m_names(m)
+            for n in names:
+                if find_fit_model.check_if_a_compares_b(n, flag):
+                    record["flag"] = n
+                    break
         for r in record.keys():
             if r in self.check:
                 for x in self.check[r].keys():
