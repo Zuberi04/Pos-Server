@@ -174,13 +174,13 @@ class ProcessFile:
                             df[k].to_dict(orient="records"), data, flag=False
                         )
                     )
-                    time.sleep(60)
+                    time.sleep(10)
                 print(f"Len of res: {len(res)}")
                 return res
             return await self.process_entries(
                 df.to_dict(orient="records"), data, flag=False
             )
-        return {"error": "Unsupported file type!!"}
+        return {"error": "Unsupported file types!!"}
 
     async def check_zipfile_for_pk(self, data: dict):
         from zipfile import is_zipfile, ZipFile
@@ -277,6 +277,10 @@ class ProcessFile:
                         for v in record.keys():
                             if isinstance(record[v], int):
                                 record[v] = float(self.check[r][x]) * 1 * record[v]
+                                del record[x]
+                                print(
+                                    f"Stock movement detected with value: {record[v]} for key: {v} and key deleted with value: {x}"
+                                )
         return record
 
 
