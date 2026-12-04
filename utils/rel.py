@@ -412,7 +412,6 @@ class FindUpdate:
     @staticmethod
     async def confirm_if_recorded_exist(model: Any, prev: dict, k: str):
         print(f"Called to confirm if {prev[k]} recorded exist in child!!")
-        time.sleep(10)
         data = find_fit_model.return_list(await read_stmt.read_stmt(model, prev["id"]))
         if data:
             for d in data:
@@ -446,11 +445,12 @@ class FindUpdate:
                     if k in record:
                         if isinstance(record[k], type(prev[k])):
                             if not isinstance(prev[k], (float, int)):
-                                if clean_str(prev[k]) != clean_str(record[k]):
+                                if clean_str(prev[k]) != clean_str(
+                                    read_stmt.check_if_within_flag(k, record[k])
+                                ):
                                     print(
-                                        f"Found enequality in keys btw {prev[k]}: {record[k]}!!"
+                                        f"Found inequality in keys btw {prev[k]} : {record[k]}!!"
                                     )
-                                    time.sleep(10)
                                     return ("replace", record)
                                 continue
                             l = self.check_linear_update(
