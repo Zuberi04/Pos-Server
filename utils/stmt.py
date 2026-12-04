@@ -8,6 +8,7 @@ from utils.extras import run_in_thread_pool, MODELS, TS_FLAGS, clean_str
 class ReadStatements:
     def __init__(self):
         self.ts_flags = TS_FLAGS
+        self.flags = {"flag": ("non-assets", "assets"), "mode": ("cash", "mpesa")}
 
     @run_in_thread_pool
     async def read_stmt(
@@ -52,6 +53,12 @@ class ReadStatements:
                 result.append(await self.read_stmt_to_dict(stmt))
             return result if len(result) > 1 else result[0]
 
+    def check_if_within_flag(self, k: str, v: Any):
+        if k in self.flags:
+            if clean_str(v) not in self.flags[k]:
+                return self.flags[k][0]
+        return v
+
     @staticmethod
     @run_in_thread_pool
     def read_stmt_to_dict(stmt: Any):
@@ -88,7 +95,11 @@ class ReadStatements:
                 if col.key in data and col.key != "id":
                     try:
                         if isinstance(data[col.key], col.type.python_type):
-                            setattr(mod, col.key, data[col.key])
+                            setattr(
+                                mod,
+                                col.key,
+                                self.check_if_within_flag(col.key, data[col.key]),
+                            )
                     except NotImplementedError:
                         setattr(mod, col.key, data[col.key])
             db.add(mod)
@@ -107,12 +118,11 @@ class ReadStatements:
             if not "user_id" in data:
                 from utils.rel import upd
 
-                data["user_id"] = await upd.find_user_id(record)
-                if not data["user_id"]:
-                    raise ValueError(
-                        f"Failed to find user id for record: \n\t {record}"
-                    )
-            await audit_log.add_audit_log(record, data["user_id"], model, prev)
+                data["user_id"] = await upd.find_user_id(
+                    record, (model,) if not isinstance(model, str) else None
+                )
+                if data["user_id"]:
+                    await audit_log.add_audit_log(record, data["user_id"], model, prev)
         else:
             if model in MODELS:
                 for c in model.__table__.c:
@@ -131,7 +141,11 @@ class ReadStatements:
                 if col.key != "id" and col.key in record and record[col.key]:
                     if not isinstance(prev, (float, int)):
                         if isinstance(record[col.key], type(prev)):
-                            setattr(model, col.key, record[col.key])
+                            setattr(
+                                model,
+                                col.key,
+                                self.check_if_within_flag(col.key, record[col.key]),
+                            )
                     else:
                         setattr(
                             model,

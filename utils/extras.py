@@ -80,11 +80,12 @@ def clean_data(
         if clean_str(k) in flags:
             if not flag or flags.index(k) > 1:
                 del data[k]
-        else:
+        elif not k.islower():
             if isinstance(data[k], str) and data[k].isalpha():
                 data[clean_str(k)] = clean_str(data[k])
             else:
                 data[clean_str(k)] = data[k]
+            del data[k]
     return data
 
 

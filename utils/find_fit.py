@@ -118,25 +118,29 @@ class FindFitToModel:
                 if data:
                     for d in data:
                         for k in d.keys():
-                            if not k.endswith("id") and not len(
+                            if upd.check_if_k_flag(k) and not len(
                                 [a for a in r["k"] if k in a]
                             ):
                                 for m in record.keys():
                                     if isinstance(record[m], type(d[k])):
-                                        if not isinstance(d[k], str):
-                                            if {k: m} in r["k"]:
-                                                r["v"] += 1
-                                        else:
+                                        if isinstance(d[k], str):
                                             if self.check_if_a_compares_b(
                                                 d[k], record[m]
                                             ):
+                                                r["v"] += 1
                                                 for x in result:
                                                     if x["m"] != r["m"]:
                                                         rel = relshp.check_if_model_contains_relations(
                                                             x["m"]
                                                         )
-                                                        if rel[0] in self.clean_m_names(
-                                                            r["m"]
+                                                        if (
+                                                            rel[0]
+                                                            in self.clean_m_names(
+                                                                r["m"]
+                                                            )
+                                                            or x["m"].__tablename__[0]
+                                                            + "_id"
+                                                            in d
                                                         ):
                                                             for y in x["k"]:
                                                                 for z in y.keys():
@@ -147,9 +151,6 @@ class FindFitToModel:
                                                                         (float, int),
                                                                     ):
                                                                         x["v"] += 1
-                                                r["k"].append({k: m})
-                                                r["v"] += 1
-            print("Infers after moving through table values: \n\t", result)
             return await self.find_greatest_potential_of_exist(
                 sorted(result, key=lambda x: x["v"], reverse=True), record, excpt
             )
@@ -293,9 +294,6 @@ class FindFitToModel:
                                     r["v"] -= r["v"] / len(r["k"])
                     if not infer or r["v"] > infer["v"]:
                         infer = r
-        if infer["m"].__tablename__ == "sales":
-            print("Sales Infered with values: \n\t", infer)
-            sleep(10)
         print(f"Infered: \n\t {infer} \n\t From inferences: \n\t {result}")
         if infer["v"] > len(infer["k"]) or check_r_m(
             self.collect_cols(infer["m"]), infer["k"]
@@ -318,6 +316,22 @@ class FindFitToModel:
     async def rel_infered_to_record_flag(
         self, infer: dict, result: list, record: dict, f_infer: dict = None
     ):
+        def compare_f_to_i():
+            def l(keys: list, k: str):
+                return len([x for x in keys if k in x.values()])
+
+            print("Infering through flagged infer and infer due to missing relship!!")
+            for k in record.keys():
+                if l(infer["k"], k):
+                    if not l(f_infer["k"], k):
+                        for c in f_infer["m"].__table__.c:
+                            if upd.check_if_k_flag(c.key):
+                                if isinstance(record[k], c.type.python_type):
+                                    f_infer["k"].append({c.key: k})
+                                    f_infer["v"] += 1
+
+            return None
+
         for r in result:
             if record["flag"] in self.clean_m_names(r["m"]):
                 for x in result:
@@ -326,37 +340,43 @@ class FindFitToModel:
                 f_infer = r
                 break
         if f_infer:
-            for k in infer["k"]:
-                for m in k.keys():
-                    if k[m] in record and isinstance(record[k[m]], str):
-                        for y in f_infer["k"]:
-                            if m in y:
-                                f_infer["k"].remove(y)
-                        data = self.return_list(
-                            await read_stmt.read_stmt(infer["m"], record[k[m]])
-                        )
-                        if data:
-                            for d in data:
-                                for z in d.keys():
-                                    if z.endswith("id"):
-                                        f_data = self.return_list(
-                                            await read_stmt.read_stmt(
-                                                f_infer["m"], d[z]
+            if not self.check_rel_exist((infer["m"], f_infer["m"])):
+                compare_f_to_i()
+            else:
+                for k in infer["k"]:
+                    for m in k.keys():
+                        if k[m] in record and isinstance(record[k[m]], str):
+                            for y in f_infer["k"]:
+                                if m in y:
+                                    f_infer["k"].remove(y)
+                            data = self.return_list(
+                                await read_stmt.read_stmt(infer["m"], record[k[m]])
+                            )
+                            if data:
+                                for d in data:
+                                    for z in d.keys():
+                                        if z.endswith("id"):
+                                            f_data = self.return_list(
+                                                await read_stmt.read_stmt(
+                                                    f_infer["m"], d[z]
+                                                )
                                             )
-                                        )
-                                        if f_data:
-                                            for a in f_data:
-                                                for b in a.keys():
-                                                    if upd.check_if_k_flag(b):
-                                                        if isinstance(a[b], str):
-                                                            if (
-                                                                b not in record.keys()
-                                                            ) and a[
-                                                                b
-                                                            ] not in d.values():
-                                                                record[b] = a[b]
-                        return await self.normalize_attr(f_infer, record)
-                    break
+                                            if f_data:
+                                                print(
+                                                    "Flagged data found with values: \n\t",
+                                                    f_data,
+                                                )
+                                                sleep(5)
+                                                for a in f_data:
+                                                    for b in a.keys():
+                                                        if upd.check_if_k_flag(b):
+                                                            if isinstance(a[b], str):
+                                                                if (
+                                                                    a[b]
+                                                                    not in d.values()
+                                                                ):
+                                                                    record[b] = a[b]
+            return await self.normalize_attr(f_infer, record)
         return await self.normalize_attr(infer, record)
 
     @staticmethod
