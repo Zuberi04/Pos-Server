@@ -294,9 +294,6 @@ class FindFitToModel:
                                     r["v"] -= r["v"] / len(r["k"])
                     if not infer or r["v"] > infer["v"]:
                         infer = r
-        if infer["m"].__tablename__ == "sales":
-            print("Sales Infered with values: \n\t", infer)
-            sleep(10)
         print(f"Infered: \n\t {infer} \n\t From inferences: \n\t {result}")
         if infer["v"] > len(infer["k"]) or check_r_m(
             self.collect_cols(infer["m"]), infer["k"]

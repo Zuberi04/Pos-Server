@@ -98,10 +98,7 @@ class ReadStatements:
                             setattr(
                                 mod,
                                 col.key,
-                                (
-                                    col.key,
-                                    self.check_if_within_flag(col.key, data[col.key]),
-                                ),
+                                self.check_if_within_flag(col.key, data[col.key]),
                             )
                     except NotImplementedError:
                         setattr(mod, col.key, data[col.key])
@@ -121,12 +118,11 @@ class ReadStatements:
             if not "user_id" in data:
                 from utils.rel import upd
 
-                data["user_id"] = await upd.find_user_id(record)
-                if not data["user_id"]:
-                    raise ValueError(
-                        f"Failed to find user id for record: \n\t {record}"
-                    )
-            await audit_log.add_audit_log(record, data["user_id"], model, prev)
+                data["user_id"] = await upd.find_user_id(
+                    record, (model,) if not isinstance(model, str) else None
+                )
+                if data["user_id"]:
+                    await audit_log.add_audit_log(record, data["user_id"], model, prev)
         else:
             if model in MODELS:
                 for c in model.__table__.c:
