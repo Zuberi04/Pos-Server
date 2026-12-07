@@ -8,7 +8,7 @@ class ProcessFile:
     def __init__(self):
         self.flags = {"move", "movement", "movements"}
         self.models = MODELS
-        self.check = {"type": {"in": "+", "out": "-"}}
+        self.check = {"type": {"in": 1, "out": -1}}
         self.process_types = {
             self.process_pdfs: {
                 ".pdf",
@@ -174,13 +174,13 @@ class ProcessFile:
                             df[k].to_dict(orient="records"), data, flag=False
                         )
                     )
-                    time.sleep(60)
+                    time.sleep(10)
                 print(f"Len of res: {len(res)}")
                 return res
             return await self.process_entries(
                 df.to_dict(orient="records"), data, flag=False
             )
-        return {"error": "Unsupported file type!!"}
+        return {"error": "Unsupported file types!!"}
 
     async def check_zipfile_for_pk(self, data: dict):
         from zipfile import is_zipfile, ZipFile
@@ -202,7 +202,7 @@ class ProcessFile:
         return res
 
     async def process_entries(
-        self, data: list, entry: dict, res: list = list(), flag: bool = False
+        self, data: list, entry: dict, res: list = [], flag: bool = False
     ):
         from setup import update_reqs
 
@@ -270,13 +270,14 @@ class ProcessFile:
                 if find_fit_model.check_if_a_compares_b(n, flag):
                     record["flag"] = n
                     break
-        for r in record.keys():
+        for r in record.copy().keys():
             if r in self.check:
                 for x in self.check[r].keys():
                     if x in record:
-                        for v in record.keys():
+                        for v in record.copy().keys():
                             if isinstance(record[v], int):
-                                record[v] = float(self.check[r][x]) * 1 * record[v]
+                                record[v] = self.check[r][x] * record[v]
+                                del record[x]
         return record
 
 

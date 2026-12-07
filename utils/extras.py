@@ -69,8 +69,15 @@ def decode_json_objects(data: str):
             # raise ValueError(f"Failed to parse cleaned data payload: {cleaned_data}")
 
 
+from typing import Callable, Any
+
+
 def clean_str(data: Any):
-    return data.lower().strip() if isinstance(data, str) else data
+    if isinstance(data, str):
+        data = data.strip()
+        if data.isalpha():
+            data = data.lower()
+    return data
 
 
 def clean_data(
@@ -81,10 +88,9 @@ def clean_data(
             if not flag or flags.index(k) > 1:
                 del data[k]
         else:
-            if isinstance(data[k], str) and data[k].isalpha():
-                data[clean_str(k)] = clean_str(data[k])
-            else:
-                data[clean_str(k)] = data[k]
+            data[clean_str(k)] = clean_str(data[k])
+            if not k.islower():
+                del data[k]
     return data
 
 
@@ -95,7 +101,6 @@ TS_FLAGS = ("create", "update")
 from functools import wraps, partial
 from asyncio import get_running_loop
 from inspect import iscoroutinefunction
-from typing import Callable, Any
 
 
 def run_in_thread_pool(func: Callable[..., Any]) -> Callable[..., Any]:
