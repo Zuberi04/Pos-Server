@@ -89,7 +89,6 @@ class ReadStatements:
     @run_in_thread_pool
     async def write_items_to_db(self, model: Any, data: dict):
         mod = model()
-        print("Inserting data with values: \n\t", data)
         with create_db() as db:
             for col in mod.__table__.c:
                 if col.key in data and col.key != "id":

@@ -9,7 +9,6 @@ load_dotenv()
 r_client = redis.Redis(
     host=getenv("REDIS_HOST", "localhost"),
     # password=getenv("REDIS_PASSWORD", ""),
-    port=6379,
     decode_responses=True,
 )
 

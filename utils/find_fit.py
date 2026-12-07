@@ -371,9 +371,9 @@ class FindFitToModel:
                                                     for b in a.keys():
                                                         if upd.check_if_k_flag(b):
                                                             if isinstance(a[b], str):
-                                                                if (
-                                                                    a[b]
-                                                                    not in d.values()
+                                                                if a[b] not in (
+                                                                    d.values()
+                                                                    and record.values()
                                                                 ):
                                                                     record[b] = a[b]
             return await self.normalize_attr(f_infer, record)
