@@ -8,9 +8,9 @@ load_dotenv()
 # ============Global redis client=====================
 r_client = redis.Redis(
     host=getenv("REDIS_HOST", "localhost"),
-    # password=getenv("REDIS_PASSWORD", ""),
     decode_responses=True,
 )
+print("Created redis client with value: ", r_client)
 
 
 class RedisServices:

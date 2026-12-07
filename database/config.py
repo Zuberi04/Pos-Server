@@ -19,7 +19,6 @@ def collect_db_creds(creds: dict = {}):
         password=creds["password"],
         host=creds["host"],
         database=creds["url"],
-        query={"q": "?", "t": "connect_timeout=2"},
     )
 
     print(f"Postgres url: {url}")
@@ -28,19 +27,21 @@ def collect_db_creds(creds: dict = {}):
 
 def create_db_engine() -> tuple[Engine, str]:
     echo = getenv("SQL_ECHO", "false").lower() == "true"
+    gres_url = getenv("GRES_URL", "")
     try:
-        engine = create_async_engine(
-            collect_db_creds(),
-            echo=echo,
-            pool_size=20,
-            max_overflow=10,
-            pool_recycle=800,
-            pool_pre_ping=True,
-        )
-        with engine.connect as conn:
-            conn.execute(text("SELECT 1"))
-            print("Postgres db engine ONLINE!!")
-            return (engine, "postgres")
+        if gres_url and gres_url != "":
+            engine = create_engine(gres_url)
+        else:
+            engine = create_async_engine(
+                collect_db_creds(),
+                echo=echo,
+                pool_size=20,
+                max_overflow=10,
+                pool_recycle=800,
+                pool_pre_ping=True,
+            )
+        print(f"Created postgres engine with value: {engine}")
+        return (engine, "postgres")
     except Exception as e:
         print(f"Postgres engine OFFLINE with error: \n {str(e)}")
         from pathlib import Path
@@ -52,13 +53,9 @@ def create_db_engine() -> tuple[Engine, str]:
             create_engine(
                 f"sqlite:///{DB_FILE}",
                 echo=echo,
-                # connect_args={"timeout": 30},
             ),
             "sqlite",
         )
-
-
-from contextlib import contextmanager
 
 
 def create_session():
@@ -72,6 +69,8 @@ def create_session():
 
 
 session = create_session()
+
+from contextlib import contextmanager
 
 
 @contextmanager
