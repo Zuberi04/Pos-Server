@@ -50,3 +50,4 @@ lazy-importer>=0.1.0
 isort>=9.0.2
 importlib_metadata>=10.2.0
 fawltydeps>=0.20.0
+psycopg>=3.3.9
