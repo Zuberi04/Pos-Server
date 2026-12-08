@@ -1,20 +1,19 @@
 import signal
 import logging
 from os import kill, getpid
-from fastapi import FastAPI, HTTPException, status, Request
+from fastapi import HTTPException, status, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
-from io_services.events import sio, socketio
 from database.config import create_db, create_db_engine
 from database.models import Base
+from io_services.events import s_app, app
 
 from r_services.service import r_service
 from utils.gen_pwd import genpwd
 
 # ============App init================
 
-app = FastAPI(title="Archie's-Pos", debug=True)
-s_app = socketio.ASGIApp(sio, other_asgi_app=app)
+
 logger = logging.getLogger("security")
 
 

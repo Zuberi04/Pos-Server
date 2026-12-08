@@ -1,5 +1,5 @@
 import socketio
-
+from fastapi import FastAPI
 from io_services.event_services import IOServices
 from services.auth.validate import auth_validate
 from services.pos.fetch import q_fetch
@@ -10,8 +10,9 @@ sio = socketio.AsyncServer(
     cors_allowed_origins="*",
     async_handlers=True,
 )
+app = FastAPI(title="Archie's-Pos", debug=True)
 
-
+s_app = socketio.ASGIApp(sio, other_asgi_app=app)
 # initialize io services
 io = IOServices(sio)
 
