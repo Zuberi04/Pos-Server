@@ -14,7 +14,7 @@ sio = socketio.AsyncServer(
 )
 app = FastAPI(title="Archie's-Pos", debug=True)
 
-s_app = socketio.ASGIApp(sio, other_asgi_app=app)
+s_app = socketio.ASGIApp(sio, other_asgi_app=app, path="/socet.io")
 # initialize io services
 io = IOServices(sio)
 
