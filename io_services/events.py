@@ -17,19 +17,16 @@ sio = socketio.AsyncServer(
 io = IOServices(sio)
 
 
+@sio.on("*")
+async def log_ping(data: dict):
+    return print(f"[OK]: {data}")
+
+
 @sio.event
 async def connect(sid, data):
     if not sid:
         raise ValueError("Error, no sid provided for connection!")
-    print("Connected sid with value: ", sid)
-    return await sio.emit(
-        "connected",
-        {
-            "message": "Connected successfully",
-            "ts": await io.timestamp(),
-        },
-        to=sid,
-    )
+    return print("Connected sid with value: ", sid)
 
 
 @sio.event
