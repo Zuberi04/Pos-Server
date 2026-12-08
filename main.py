@@ -4,7 +4,6 @@ from os import kill, getpid
 from fastapi import FastAPI, HTTPException, status, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
-from socketio import ASGIApp
 from io_services.events import sio, socketio
 from database.config import create_db, create_db_engine
 from database.models import Base
