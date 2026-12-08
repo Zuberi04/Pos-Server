@@ -40,6 +40,8 @@ def create_db_engine() -> tuple[Engine, str]:
                 pool_recycle=800,
                 pool_pre_ping=True,
             )
+            with engine.connect() as con:
+                print(f"Connected with value: {con}")
         print(f"Created postgres engine with value: {engine}")
         return (engine, "postgres")
     except Exception as e:
