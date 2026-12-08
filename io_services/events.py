@@ -8,7 +8,7 @@ from services.pos.entries.entries import entries
 sio = socketio.AsyncServer(
     async_mode="asgi",
     cors_allowed_origins="*",
-    transports=["websocket", "polling"],
+    transports=["websocket"],
     async_handlers=True,
 )
 
