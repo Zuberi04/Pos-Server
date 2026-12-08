@@ -26,6 +26,7 @@ async def log_ping(event: str, sid: str, data: dict):
 
 @sio.event
 async def connect(sid, data):
+    print(f"Connected with sid: {sid}")
     if not sid:
         raise ValueError("Error, no sid provided for connection!")
     return print("Connected sid with value: ", sid)
