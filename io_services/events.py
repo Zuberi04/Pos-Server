@@ -8,7 +8,6 @@ from services.pos.entries.entries import entries
 sio = socketio.AsyncServer(
     async_mode="asgi",
     cors_allowed_origins="*",
-    transports=["polling", "websocket"],
     async_handlers=True,
 )
 
@@ -29,7 +28,11 @@ async def connect(sid, data):
     print(f"Connected with sid: {sid}")
     if not sid:
         raise ValueError("Error, no sid provided for connection!")
-    return print("Connected sid with value: ", sid)
+    return await sio.emit(
+        "connected",
+        {"message": "Conected with success!!", "ts": await io.timestamp()},
+        to=sid,
+    )
 
 
 @sio.event
