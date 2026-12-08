@@ -9,6 +9,8 @@ sio = socketio.AsyncServer(
     async_mode="asgi",
     cors_allowed_origins="*",
     async_handlers=True,
+    logger=True,
+    engineio_logger=True,
 )
 app = FastAPI(title="Archie's-Pos", debug=True)
 
