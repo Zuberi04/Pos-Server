@@ -18,8 +18,8 @@ io = IOServices(sio)
 
 
 @sio.on("*")
-async def log_ping(data: dict):
-    return print(f"[OK]: {data}")
+async def log_ping(sid, data: dict):
+    return print(f"[OK]: {data} from {sid}")
 
 
 @sio.event
