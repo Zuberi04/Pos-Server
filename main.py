@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException, status, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
 from socketio import ASGIApp
-from io_services.events import sio
+from io_services.events import sio, socketio
 from database.config import create_db, create_db_engine
 from database.models import Base
 
@@ -15,6 +15,7 @@ from utils.gen_pwd import genpwd
 # ============App init================
 
 app = FastAPI(title="Archie's-Pos", debug=True)
+s_app = socketio.ASGIApp(sio, other_asgi_app=app)
 logger = logging.getLogger("security")
 
 
@@ -23,7 +24,7 @@ async def homepage():
     return "<!doctype html><html><head><title>Archie's POS</title></head><body><h1>Archie's POS server is online.</h1></body></html>"
 
 
-app.mount("/", ASGIApp(sio, socketio_path="socket.io"))
+# app.mount("/", ASGIApp(sio, socketio_path="socket.io"))
 
 
 @app.on_event("startup")
@@ -41,12 +42,12 @@ async def shut_down_services():
 
 async def initialize_app(flag: str = "start"):
     await genpwd.gen_next_pwd_l()
-    try:
+    """try:
         from setup import update_reqs
 
         update_reqs.audit_installed_pkgs()
     except Exception as exc:
-        print(f"Failed to update requirements.txt with error:\n {exc}")
+        print(f"Failed to update requirements.txt with error:\n {exc}")"""
 
     engine, typ = create_db_engine()
     if flag == "reset":
