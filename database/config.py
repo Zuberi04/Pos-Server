@@ -29,19 +29,16 @@ def create_db_engine() -> tuple[Engine, str]:
     echo = getenv("SQL_ECHO", "false").lower() == "true"
     gres_url = getenv("GRES_URL", "")
     try:
-        if gres_url and gres_url != "":
-            engine = create_engine(gres_url)
-        else:
-            engine = create_async_engine(
-                collect_db_creds(),
-                echo=echo,
-                pool_size=20,
-                max_overflow=10,
-                pool_recycle=800,
-                pool_pre_ping=True,
-            )
-            with engine.connect() as con:
-                print(f"Connected with value: {con}")
+        engine = create_async_engine(
+            collect_db_creds() if not gres_url else gres_url,
+            echo=echo,
+            pool_size=20,
+            max_overflow=10,
+            pool_recycle=800,
+            pool_pre_ping=True,
+        )
+        with engine.connect() as con:
+            print(f"Connected with value: {con}")
         print(f"Created postgres engine with value: {engine}")
         return (engine, "postgres")
     except Exception as e:
