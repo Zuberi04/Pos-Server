@@ -10,7 +10,6 @@ from sqlalchemy import (
     ForeignKey,
     Float,
     CHAR,
-    BINARY,
 )
 from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import relationship, DeclarativeBase
@@ -65,7 +64,7 @@ class AdminUser(Base):
     )
     fullnames = Column(String(50), nullable=False)
     email = Column(String(100), nullable=False, unique=True)
-    password = Column(BINARY, nullable=False, unique=True)
+    password = Column(String(255), nullable=False, unique=True)
     otp = Column(String(256), nullable=False, unique=True)
     created = Column(DateTime, default=datetime.datetime.now, nullable=False)
     updated = Column(DateTime, nullable=True)
