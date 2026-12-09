@@ -7,7 +7,11 @@ from services.pos.entries.entries import entries
 
 sio = socketio.AsyncServer(
     async_mode="asgi",
-    cors_allowed_origins=[],
+    cors_allowed_origins=[
+        "https://archies-pos.netlify.app/",
+        "http://localhost:5173",
+        "http://localhost:4173",
+    ],
     transports=["polling", "websockets"],
     async_handlers=True,
     logger=True,
