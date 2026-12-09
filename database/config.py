@@ -1,7 +1,7 @@
 from os import getenv
 
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from sqlalchemy import URL
+from sqlalchemy import URL, text
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -38,7 +38,7 @@ async def create_db_engine():
             pool_pre_ping=True,
         )
         async with engine.connect() as con:
-            print(f"Connected with value: {await con}")
+            print(f"Connected with value: {await con.execute(text('SELECT_1'))}")
         print(f"Created postgres engine with value: {engine}")
         return (engine, "postgres")
     except Exception as e:
