@@ -38,7 +38,7 @@ async def create_db_engine():
             pool_pre_ping=True,
         )
         async with engine.connect() as con:
-            print(f"Connected with value: {await con.execute(text('SELECT_1'))}")
+            print(f"Connected with value: {await con.execute(text('SELECT 1'))}")
         print(f"Created postgres engine with value: {engine}")
         return (engine, "postgres")
     except Exception as e:
