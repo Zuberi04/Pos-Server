@@ -30,7 +30,7 @@ async def health_check():
 @app.on_event("startup")
 async def server_init():
     print("App booting app...get it?")
-    return await initialize_app()
+    return await initialize_app("reset")
 
 
 @app.on_event("shutdown")
@@ -48,6 +48,13 @@ async def initialize_app(flag: str = "start"):
         update_reqs.audit_installed_pkgs()
     except Exception as exc:
         print(f"Failed to update requirements.txt with error:\n {exc}")"""
+    from subprocess import run
+    from pathlib import Path
+
+    """try:
+        run(f"cd {Path(__file__).parent.resolve()} && alembic current", shell=True)
+    except Exception as e:
+        raise ValueError(e)"""
 
     engine, typ = await create_db_engine()
     if flag == "reset":
