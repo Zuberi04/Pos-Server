@@ -7,13 +7,23 @@ from services.pos.entries.entries import entries
 
 sio = socketio.AsyncServer(
     async_mode="asgi",
-    cors_allowed_origins="*",
+    cors_allowed_origins=[],
     transports=["polling", "websockets"],
     async_handlers=True,
     logger=True,
     engineio_logger=True,
 )
 app = FastAPI(title="Archie's-Pos", debug=True)
+regex = r"^(https://([a-zA-Z0-9])?archies-pos\.netlify\.app|http://(localhost|127\.0\.0\.1)(:\d+)?)$"
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=regex,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 s_app = socketio.ASGIApp(sio, other_asgi_app=app)
 # initialize io services
