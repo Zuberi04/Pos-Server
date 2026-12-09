@@ -33,8 +33,8 @@ async def server_init():
 
 @app.on_event("shutdown")
 async def shut_down_services():
-    with create_db() as db:
-        db.close()
+    async with create_db() as db:
+        await db.close()
         return print("App shutting down after success closing db connection!!")
 
 
@@ -47,16 +47,17 @@ async def initialize_app(flag: str = "start"):
     except Exception as exc:
         print(f"Failed to update requirements.txt with error:\n {exc}")"""
 
-    engine, typ = create_db_engine()
+    engine, typ = await create_db_engine()
     if flag == "reset":
         try:
             r = r_service.reset_redis().decode("utf-8")
         except Exception:
             r = r_service.reset_redis()
-        Base.metadata.drop_all(engine)
-        Base.metadata.create_all(engine)
-        with create_db() as db:
-            db.close()
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
+        async with create_db() as db:
+            await db.close()
             return print(
                 f"Db dropped && intialized with type: {typ.capitalize()} && redis-reset? {r}!!"
             )
