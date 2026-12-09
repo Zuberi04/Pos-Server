@@ -306,7 +306,7 @@ class Users(Base):
     id = Column(GUID, primary_key=True, default=uuid4, unique=True, nullable=False)
     name = Column(String(50), nullable=False, unique=False)
     email = Column(String(100), nullable=False, unique=True)
-    password = Column(BINARY, nullable=True, unique=True)
+    password = Column(String(255), nullable=True, unique=True)
     admin_id = Column(
         GUID,
         ForeignKey("admin_users.id", ondelete="CASCADE"),
