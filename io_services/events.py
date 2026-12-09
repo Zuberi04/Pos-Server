@@ -8,7 +8,7 @@ from services.pos.entries.entries import entries
 sio = socketio.AsyncServer(
     async_mode="asgi",
     cors_allowed_origins=[
-        "https://archies-pos.netlify.app/",
+        "https://archies-pos.netlify.app",
         "http://localhost:5173",
         "http://localhost:4173",
     ],
