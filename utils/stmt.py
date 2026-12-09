@@ -21,37 +21,37 @@ class ReadStatements:
     ):
         from sqlalchemy import select
 
-        with create_db() as db:
+        async with create_db() as db:
             if not query and not column:
-                stmts = db.scalars(select(model)).all()
+                stmts = await db.scalars(select(model))
+                stmts = stmts.all()
             else:
                 for col in model.__table__.c:
-                    if column and col.key == column:
-                        return db.scalars(select(col).select_from(model.__table__))
-                    elif flag:
-                        return db.scalars(
-                            select(model).where(
-                                col.type.python_type == type(query) and col == query
-                                if col.key.find("id") == -1
-                                else col == await self.convert_id(query)
+                    if column:
+                        if col.key == column:
+                            return await db.scalars(
+                                select(col).select_from(model.__table__)
                             )
-                        ).first()
                     else:
-                        stmts = db.scalars(
+                        stmts = await db.scalars(
                             select(model).where(
                                 col.type.python_type == type(query) and col == query
                                 if col.key.find("id") == -1
                                 else col == await self.convert_id(query)
                             )
-                        ).all()
-                    if stmts:
-                        break
-            if not stmts:
-                return None
-            result = []
-            for stmt in stmts:
-                result.append(await self.read_stmt_to_dict(stmt))
-            return result if len(result) > 1 else result[0]
+                        )
+                        stmts = stmts.all() if not flag else stmts.first()
+                        if stmts:
+                            if isinstance(stmts, list) and len(stmts) == 1 or flag:
+                                return (
+                                    await self.read_stmt_to_dict(stmts[0])
+                                    if not flag
+                                    else stmts
+                                )
+                            break
+            if stmts:
+                return [await self.read_stmt_to_dict(s) for s in stmts]
+            return None
 
     def check_if_within_flag(self, k: str, v: Any):
         if k in self.flags:
@@ -89,7 +89,7 @@ class ReadStatements:
     @run_in_thread_pool
     async def write_items_to_db(self, model: Any, data: dict):
         mod = model()
-        with create_db() as db:
+        async with create_db() as db:
             for col in mod.__table__.c:
                 if col.key in data and col.key != "id":
                     try:
@@ -102,7 +102,8 @@ class ReadStatements:
                     except NotImplementedError:
                         setattr(mod, col.key, data[col.key])
             db.add(mod)
-            db.commit()
+            await db.commit()
+
             return await self.update_audits(
                 model, data, await self.read_stmt_to_dict(mod)
             )
@@ -133,8 +134,8 @@ class ReadStatements:
     @run_in_thread_pool
     async def update_db_entries(self, stmt: Any, record: dict):
         print(f"Updating model with record: \n\t{record}")
-        with create_db() as db:
-            model = db.merge(stmt)
+        async with create_db() as db:
+            model = await db.merge(stmt)
             for col in model.__table__.c:
                 prev = getattr(model, col.key)
                 if col.key != "id" and col.key in record and record[col.key]:
@@ -165,8 +166,8 @@ class ReadStatements:
                             else datetime.datetime.now()
                         ),
                     )
-            db.commit()
-            db.refresh(model)
+            await db.commit()
+            await db.refresh(model)
             return await self.update_audits(
                 model,
                 record,

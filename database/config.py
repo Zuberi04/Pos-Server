@@ -1,7 +1,7 @@
 from os import getenv
-from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy import URL, Engine, create_engine, text
+
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from sqlalchemy import URL
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -25,7 +25,7 @@ def collect_db_creds(creds: dict = {}):
     return url
 
 
-def create_db_engine() -> tuple[Engine, str]:
+async def create_db_engine():
     echo = getenv("SQL_ECHO", "false").lower() == "true"
     gres_url = getenv("GRES_URL", "")
     try:
@@ -37,8 +37,8 @@ def create_db_engine() -> tuple[Engine, str]:
             pool_recycle=800,
             pool_pre_ping=True,
         )
-        with engine.connect() as con:
-            print(f"Connected with value: {con}")
+        async with engine.connect() as con:
+            print(f"Connected with value: {await con}")
         print(f"Created postgres engine with value: {engine}")
         return (engine, "postgres")
     except Exception as e:
@@ -49,36 +49,36 @@ def create_db_engine() -> tuple[Engine, str]:
         DB_DIR.mkdir(parents=True, exist_ok=True)
         DB_FILE = DB_DIR / getenv("DB_URL", "pos.db")
         return (
-            create_engine(
-                f"sqlite:///{DB_FILE}",
+            create_async_engine(
+                f"sqlite+aiosqlite:///{DB_FILE}",
                 echo=echo,
             ),
             "sqlite",
         )
 
 
-def create_session():
-    engine, typ = create_db_engine()
-    return sessionmaker(
-        bind=engine,
-        class_=AsyncSession if typ == "postgres" else Session,
+async def create_session():
+    engine = await create_db_engine()
+    return async_sessionmaker(
+        bind=engine[0],
+        class_=AsyncSession,
         autoflush=True,
         expire_on_commit=False,
     )
 
 
-session = create_session()
-
-from contextlib import contextmanager
+from contextlib import asynccontextmanager
 
 
-@contextmanager
-def create_db():
-    db: Session = session()
+@asynccontextmanager
+async def create_db():
+    session = await create_session()
+    db: AsyncSession = session()
     try:
         yield db
+        await db.commit()
     except Exception:
-        db.rollback()
+        await db.rollback()
         raise
     finally:
-        db.close()
+        await db.close()
