@@ -22,7 +22,9 @@ async def homepage():
     return "<!doctype html><html><head><title>Archie's POS</title></head><body><h1>Archie's POS server is online.</h1></body></html>"
 
 
-# app.mount("/", ASGIApp(sio, socketio_path="socket.io"))
+@app.api_route("/", methods=["GET", "HEAD"])
+async def health_check():
+    return {"status": "okay"}
 
 
 @app.on_event("startup")

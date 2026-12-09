@@ -10,7 +10,6 @@ r_client = redis.Redis(
     host=getenv("REDIS_HOST", "localhost"),
     decode_responses=True,
 )
-print("Created redis client with value: ", r_client)
 
 
 class RedisServices:
