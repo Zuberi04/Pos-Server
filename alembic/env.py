@@ -10,11 +10,9 @@ from alembic import context
 async def get_db_url(flag: bool = False):
     from database.config import DB_URL, GRES_URL, collect_db_creds
 
-    if not GRES_URL:
-        url = collect_db_creds() if not flag else DB_URL
-    else:
-        url = GRES_URL
-    return await resolve_url(url)
+    if GRES_URL:
+        return GRES_URL
+    return await resolve_url(collect_db_creds() if not flag else DB_URL)
 
 
 async def resolve_url(url: str | URL):
