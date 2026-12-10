@@ -1,7 +1,6 @@
 import asyncio
 from logging.config import fileConfig
 
-from numpy import isin
 from sqlalchemy import URL, pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config, create_async_engine
@@ -13,8 +12,6 @@ async def get_db_url(flag: bool = False):
 
     if not GRES_URL:
         url = collect_db_creds() if not flag else DB_URL
-    elif GRES_URL.startswith("postgres://") == -1:
-        url = GRES_URL.replace("postgres://", "postgresql+asyncpg://", 1)
     else:
         url = GRES_URL
     return await resolve_url(url)

@@ -18,7 +18,7 @@ RUN alembic current
 
 RUN alembic revision --autogenerate -m 'update tables'
 
-RUN alembic update head
+RUN alembic upgrade head
 
 EXPOSE 8000
 
