@@ -48,7 +48,7 @@ async def initialize_app(flag: str = "start"):
     except Exception as exc:
         print(f"Failed to update requirements.txt with error:\n {exc}")"""
     async with create_db() as db:
-        r = db.execute(text("SELECT 1"))
+        r = await db.execute(text("SELECT 1"))
         print(f"Test db-conn: {r.scalar()} ")
         return await db.close()
 
