@@ -14,6 +14,12 @@ pip install --default-timeout=1000 -r requirements.txt
 
 COPY . .
 
+RUN alembic current
+
+RUN alembic revision --autogenerate -m 'update tables'
+
+RUN alembic update head
+
 EXPOSE 8000
 
 CMD ["uvicorn", "main:s_app", "--host", "0.0.0.0", "--port", "8000", "--ws", "wsproto" "--proxy-headers", "--forwarded-allow-ips=*"]

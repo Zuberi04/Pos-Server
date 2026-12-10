@@ -30,7 +30,7 @@ async def health_check():
 @app.on_event("startup")
 async def server_init():
     print("App booting app...get it?")
-    return await initialize_app("reset")
+    return await initialize_app()
 
 
 @app.on_event("shutdown")
@@ -40,39 +40,39 @@ async def shut_down_services():
         return print("App shutting down after success closing db connection!!")
 
 
+def init_alembic():
+
+    from subprocess import run
+    from pathlib import Path
+
+    cmd = [
+        "current",
+        'revision --autogenerate -m "initial tables"',
+        "upgrade head",
+        "history",
+    ]
+    err = ["downgrade -1"]
+    for c in cmd:
+        try:
+            output = run(
+                f"cd {Path(__file__).parent.resolve()} && alembic {c} ",
+                shell=True,
+                capture_output=True,
+            ).stdout.decode("utf-8")
+            print(f"{c} output of value: {output}")
+        except Exception as e:
+            raise ValueError(e)
+
+
 async def initialize_app(flag: str = "start"):
     await genpwd.gen_next_pwd_l()
-    """try:
+    try:
         from setup import update_reqs
 
         update_reqs.audit_installed_pkgs()
     except Exception as exc:
-        print(f"Failed to update requirements.txt with error:\n {exc}")"""
-    from subprocess import run
-    from pathlib import Path
-
-    """try:
-        run(f"cd {Path(__file__).parent.resolve()} && alembic current", shell=True)
-    except Exception as e:
-        raise ValueError(e)"""
-
-    engine, typ = await create_db_engine()
-    if flag == "reset":
-        try:
-            r = r_service.reset_redis().decode("utf-8")
-        except Exception:
-            r = r_service.reset_redis()
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.drop_all)
-            await conn.run_sync(Base.metadata.create_all)
-        async with create_db() as db:
-            await db.close()
-            return print(
-                f"Db dropped && intialized with type: {typ.capitalize()} && redis-reset? {r}!!"
-            )
-    return print(
-        f"[DB-CONN] verified successfully with engine type: {typ.capitalize()}"
-    )
+        print(f"Failed to update requirements.txt with error:\n {exc}")
+    init_alembic()
 
 
 def emergeny_halt():
