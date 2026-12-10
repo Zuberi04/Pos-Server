@@ -4,7 +4,7 @@ from os import kill, getpid
 from fastapi import HTTPException, status, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
-from database.config import create_db
+from database.config import create_db, text
 from io_services.events import s_app, app
 
 
@@ -47,6 +47,10 @@ async def initialize_app(flag: str = "start"):
         update_reqs.audit_installed_pkgs()
     except Exception as exc:
         print(f"Failed to update requirements.txt with error:\n {exc}")"""
+    async with create_db() as db:
+        r = db.execute(text("SELECT 1"))
+        print(f"Test db-conn: {r.scalar()} ")
+        return await db.close()
 
 
 def emergeny_halt():
