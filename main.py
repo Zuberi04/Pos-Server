@@ -4,11 +4,10 @@ from os import kill, getpid
 from fastapi import HTTPException, status, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
-from database.config import create_db, create_db_engine
-from database.models import Base
+from database.config import create_db
 from io_services.events import s_app, app
 
-from r_services.service import r_service
+
 from utils.gen_pwd import genpwd
 
 # ============App init================
@@ -40,39 +39,14 @@ async def shut_down_services():
         return print("App shutting down after success closing db connection!!")
 
 
-def init_alembic():
-
-    from subprocess import run
-    from pathlib import Path
-
-    cmd = [
-        "current",
-        'revision --autogenerate -m "initial tables"',
-        "upgrade head",
-        "history",
-    ]
-    err = ["downgrade -1"]
-    for c in cmd:
-        try:
-            output = run(
-                f"cd {Path(__file__).parent.resolve()} && alembic {c} ",
-                shell=True,
-                capture_output=True,
-            ).stdout.decode("utf-8")
-            print(f"{c} output of value: {output}")
-        except Exception as e:
-            raise ValueError(e)
-
-
 async def initialize_app(flag: str = "start"):
     await genpwd.gen_next_pwd_l()
-    try:
+    """try:
         from setup import update_reqs
 
         update_reqs.audit_installed_pkgs()
     except Exception as exc:
-        print(f"Failed to update requirements.txt with error:\n {exc}")
-    init_alembic()
+        print(f"Failed to update requirements.txt with error:\n {exc}")"""
 
 
 def emergeny_halt():
