@@ -51,3 +51,7 @@ isort>=9.0.2
 importlib_metadata>=10.2.0
 fawltydeps>=0.20.0
 psycopg>=3.3.9
+aiosqlite>=0.22.1
+MarkupSafe>=3.0.4
+Mako>=1.4.3
+alembic>=1.20.1
