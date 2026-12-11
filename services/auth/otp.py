@@ -55,11 +55,11 @@ class OtpGeneration:
         return "".join([k.hex() for k in keys])
 
     def validate_otp(self, otp: str, hashed: str, creds: dict):
-        if otp != hashed:
-            if otp.find(hashed) == -1 or hashed.find(otp) == -1:
-                print(f"Passed otps with values: {otp}: {hashed}")
-                return {"error": "invalid authentication!!"}
-        return self.create_otp(creds)
+        from hmac import compare_digest
+
+        if compare_digest(otp, hashed):
+            return self.create_otp(creds)
+        return {"error": "invalid authentication!!"}
 
 
 gen_otp = OtpGeneration()
