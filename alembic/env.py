@@ -1,14 +1,20 @@
 import asyncio
+from json import load
 from logging.config import fileConfig
 
 from sqlalchemy import URL, pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config, create_async_engine
 from alembic import context
+from os import getenv
+from dotenv import load_dotenv
+
+load_dotenv()
+GRES_URL = getenv("GRES_URL", "")
 
 
 async def get_db_url(flag: bool = False):
-    from database.config import DB_URL, GRES_URL, collect_db_creds
+    from database.config import DB_URL, collect_db_creds
 
     if GRES_URL:
         return GRES_URL

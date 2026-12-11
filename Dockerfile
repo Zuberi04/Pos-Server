@@ -16,7 +16,7 @@ COPY . .
 
 RUN alembic current
 
-RUN alembic revision --autogenerate -m 'update tables'
+RUN alembic revision --autogenerate -m 'init tables'
 
 RUN alembic upgrade head
 
