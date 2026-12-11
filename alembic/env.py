@@ -33,6 +33,7 @@ async def resolve_url(url: str | URL):
         ),
     )
     try:
+        print(f"Checking engine created from url: {url}")
         async with asyncio.timeout(2):
             async with engine.connect() as con:
                 r = await con.execute(text("SELECT 1"))

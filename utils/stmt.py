@@ -35,9 +35,10 @@ class ReadStatements:
                     else:
                         stmts = await db.scalars(
                             select(model).where(
-                                col.type.python_type == type(query) and col == query
-                                if col.key.find("id") == -1
-                                else col == await self.convert_id(query)
+                                col == await self.convert_id(query)
+                                if col.key.find("id") != -1
+                                else col.type.python_type == type(query)
+                                and col == query
                             )
                         )
                         stmts = stmts.all() if not flag else stmts.first()
