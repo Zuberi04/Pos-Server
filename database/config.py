@@ -20,8 +20,6 @@ def collect_db_creds(creds: dict = {}):
         host=creds["host"],
         database=creds["url"],
     )
-
-    print(f"Postgres url: {url}")
     return url
 
 

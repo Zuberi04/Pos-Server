@@ -1,6 +1,3 @@
-import hmac
-
-
 class OtpGeneration:
     def __init__(self):
         self.move = {1, 2, 3, 4, 5, 6, 7, 8, 9}
@@ -42,14 +39,14 @@ class OtpGeneration:
                             otp = c if not otp else otp + c
                             break
             l += int(sqrt(len(otp)))
-        return self.create_otp_hash([c for c in otp])
+        return self.create_otp_hash(otp)
 
-    def create_otp_hash(self, otp: list, hash_t: dict = {}, t: str = ""):
+    def create_otp_hash(self, otp: str, hash_t: dict = {}, t: str = ""):
         for item in otp:
             if len(t) < 2:
                 t = t + item
             else:
-                hash_t[bytes(t.encode("utf-8", errors="replace"))] = t
+                hash_t[t.encode("utf-8")] = t
                 t = ""
         return self.create_hash(hash_t.keys())
 
@@ -58,9 +55,11 @@ class OtpGeneration:
         return "".join([k.hex() for k in keys])
 
     def validate_otp(self, otp: str, hashed: str, creds: dict):
-        if hmac.compare_digest(otp, hashed):
-            return self.create_otp(creds)
-        return {"error": "invalid authentication!!"}
+        if otp != hashed:
+            if otp.find(hashed) == -1 or hashed.find(otp) == -1:
+                print(f"Passed otps with values: {otp}: {hashed}")
+                return {"error": "invalid authentication!!"}
+        return self.create_otp(creds)
 
 
 gen_otp = OtpGeneration()

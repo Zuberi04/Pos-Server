@@ -57,7 +57,7 @@ pip install -r requirements.txt
 Then run the API:
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn main:s_app --host 0.0.0.0 --port 8000 --reload
 ```
 
 Open:
@@ -65,7 +65,7 @@ Open:
 - http://127.0.0.1:8000
 - http://127.0.0.1:8000/docs
 
-## 3) Docker quick start
+## 2) Docker quick start
 
 From `server/`:
 
@@ -109,6 +109,12 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 ### Run everything with Docker
+
+## 1) Collect submodule
+
+Collect submodule from repo 'https://github.com/Zuberi04.git/Archies-Pos'
+
+## 2) Run from Docker
 
 ```bash
 cd server

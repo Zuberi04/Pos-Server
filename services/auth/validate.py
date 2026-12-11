@@ -22,19 +22,13 @@ class ValidateCreds:
 
         print("Credentials received: \n", creds)
         creds = clean_data(creds, flag="auth")
-        if "fullnames" in creds:
-            try:
-                del creds["token"]
-            except KeyError:
-                print("No token found in creds!!")
-        elif not "token" in creds:
-            for k in self.r_matches.keys():
-                if k in creds:
-                    if not self.r_matches[k].fullmatch(creds[k]):
-                        if not self.r_matches[k].match(creds[k]):
-                            return {
-                                "error": f"Missing or Invalid format for {k.capitalize()}"
-                            }
+        for k in self.r_matches.keys():
+            if k in creds:
+                if not self.r_matches[k].fullmatch(creds[k]):
+                    if not self.r_matches[k].match(creds[k]):
+                        return {
+                            "error": f"Missing or Invalid format for {k.capitalize()}"
+                        }
         return await self.validate_authentication(creds)
 
     @staticmethod
@@ -42,26 +36,29 @@ class ValidateCreds:
         return {"error": f"Authentication {err}"}
 
     async def validate_authentication(self, creds: dict, stmt: dict | None = None):
+        async def check_if_user_update(creds: dict):
+            if creds[k] != stmt[k]:
+                if self.r_matches.keys() != creds.keys():
+                    if not "password" in creds:
+                        return await self.add_sub_client(creds)
+                if not self.hash_or_compare(creds["password"], stmt["password"]):
+                    return self.auth_error("invalid-password")
+            return None
+
         for m in self.user_m:
             stmt = await read_stmt.read_stmt(
                 m, creds["email" if "email" in creds else "id"]
             )
             if stmt:
+                print(f"Checking through creds values for stmt: {stmt}")
                 for k in self.r_matches:
                     if k in creds and stmt:
-                        if isinstance(creds[k], type(stmt[k])):
-                            if creds[k] != stmt[k] and k != "password":
-                                if "password" in creds:
-                                    return self.auth_error()
-                                return await self.add_sub_client(creds)
-                        elif not self.hash_or_compare(
-                            creds[k].encode("utf-8", errors="replace"), stmt[k]
-                        ):
-                            try:
-                                if creds["reset"]:
+                        if k == "password":
+                            if not self.hash_or_compare(creds[k], stmt[k]):
+                                if not "reset" in creds or not creds["reset"]:
+                                    return self.auth_error("password")
+                                elif m.__tablename__ == "users":
                                     creds[k] = self.hash_or_compare(creds[k])
-                                    if m.__tablename__ != "users":
-                                        return await self.validate_otp(creds, stmt)
                                     return await auth_token.generate_token(
                                         await read_stmt.update_db_entries(
                                             await read_stmt.read_stmt(
@@ -70,8 +67,11 @@ class ValidateCreds:
                                             creds,
                                         )
                                     )
-                            except KeyError:
-                                return self.auth_error()
+                            creds[k] = self.hash_or_compare(creds[k])
+                        elif isinstance(creds[k], type(stmt[k])):
+                            r = await check_if_user_update(creds)
+                            if r:
+                                return r
                 if "token" in creds:
                     token = await auth_token.validate_token(creds)
                     if token:
@@ -110,22 +110,12 @@ class ValidateCreds:
         return await read_stmt.write_items_to_db(Users, user)
 
     @staticmethod
-    def hash_or_compare(password: str | bytes, db_pass: bytes = None):
+    def hash_or_compare(password: str, db_pass: str = None):
         from bcrypt import checkpw, hashpw, gensalt
 
         if db_pass:
-            try:
-                return checkpw(password, db_pass)
-            except Exception:
-                if password.decode("utf-8", errors="replace") != db_pass:
-                    return False
-                return True
-        elif isinstance(password, str):
-            return hashpw(
-                (password.encode("utf-8", errors="replace")),
-                salt=gensalt(rounds=12),
-            )
-        return password
+            return checkpw(password.encode("utf-8"), db_pass.encode("utf-8"))
+        return hashpw(password.encode("utf-8"), salt=gensalt()).decode("utf-8")
 
 
 auth_validate = ValidateCreds()
