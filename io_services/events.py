@@ -5,21 +5,9 @@ from services.auth.validate import auth_validate
 from services.pos.fetch import q_fetch
 from services.pos.entries.entries import entries
 
-sio = socketio.AsyncServer(
-    async_mode="asgi",
-    cors_allowed_origins=[
-        "https://archies-pos.netlify.app",
-        "https://archies-pos.onrender.com",
-        "http://localhost:5173",
-        "http://localhost:4173",
-    ],
-    transports=["polling", "websockets"],
-    async_handlers=True,
-    logger=True,
-    engineio_logger=True,
-)
+# ===========init fastapi=====================
 app = FastAPI(title="Archie's-Pos", debug=True)
-regex = r"^(https://([a-zA-Z0-9])?archies-pos\.netlify\.app|http://(localhost|127\.0\.0\.1)(:\d+)?)$"
+regex = r"^(https://([a-zA-Z0-9])?archies-pos\.netlify\.app|https://([a-zA-Z0-9])?archies-pos\.onrender\.com|http://(localhost|127\.0\.0\.1)(:\d+)?)$"
 from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
@@ -30,8 +18,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ========init socket app=============
+sio = socketio.AsyncServer(
+    async_mode="asgi",
+    cors_allowed_origins=[
+        "https://archies-pos.netlify.app",
+        "https://archies-pos.onrender.com",
+        "http://localhost:5173",
+        "http://localhost:4173",
+    ],
+    transports=["polling", "websocket"],
+    async_handlers=True,
+    logger=True,
+    engineio_logger=True,
+)
+
+# =========Wrap fastapi to socket app=============
 s_app = socketio.ASGIApp(sio, other_asgi_app=app)
-# initialize io services
+
+# ================init io services===============
 io = IOServices(sio)
 
 

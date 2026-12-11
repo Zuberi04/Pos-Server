@@ -4,7 +4,8 @@ from os import kill, getpid
 from fastapi import HTTPException, status, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
-from database.config import create_db, text
+from database.config import create_db, text, create_db_engine
+from database.models import Base
 from io_services.events import s_app, app
 
 
@@ -50,6 +51,10 @@ async def initialize_app(flag: str = "start"):
     async with create_db() as db:
         r = await db.execute(text("SELECT 1"))
         print(f"Test db-conn: {r.scalar()} ")
+        """engine = await create_db_engine()
+        async with engine[0].connect() as con:
+            await con.run_sync(Base.metadata.drop_all)
+            await con.run_sync(Base.metadata.create_all)"""
         return await db.close()
 
 

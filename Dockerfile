@@ -6,7 +6,7 @@ COPY requirements.txt .
 
 RUN pip install --upgrade pip
 
-RUN pip install psycopg[binary]
+RUN pip install psycopg[binary] 
 
 RUN --mount=type=cache,target=/root/.cache/pip \
 pip install --default-timeout=1000 -r requirements.txt
