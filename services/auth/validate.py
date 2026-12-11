@@ -20,7 +20,6 @@ class ValidateCreds:
     async def clean_credentials(self, creds: dict):
         from utils.extras import clean_data
 
-        print("Credentials received: \n", creds)
         creds = clean_data(creds, flag="auth")
         for k in self.r_matches.keys():
             if k in creds:
@@ -50,7 +49,6 @@ class ValidateCreds:
                 m, creds["email" if "email" in creds else "id"]
             )
             if stmt:
-                print(f"Checking through creds values for stmt: {stmt}")
                 for k in self.r_matches:
                     if k in creds and stmt:
                         if k == "password":
