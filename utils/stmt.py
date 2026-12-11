@@ -21,6 +21,14 @@ class ReadStatements:
     ):
         from sqlalchemy import select
 
+        def check_if_uuid(q):
+            from uuid import UUID
+
+            try:
+                return UUID(q)
+            except Exception:
+                return None
+
         async with create_db() as db:
             if not query and not column:
                 stmts = await db.scalars(select(model))
@@ -35,9 +43,11 @@ class ReadStatements:
                     else:
                         stmts = await db.scalars(
                             select(model).where(
-                                col.type.python_type == type(query) and col == query
-                                if col.key.find("id") == -1
-                                else col == await self.convert_id(query)
+                                check_if_uuid(query)
+                                and col == await self.convert_id(query)
+                                if col.key.find("id") != -1
+                                else col.type.python_type == type(query)
+                                and col == query
                             )
                         )
                         stmts = stmts.all() if not flag else stmts.first()
