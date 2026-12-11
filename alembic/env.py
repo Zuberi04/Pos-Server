@@ -14,10 +14,11 @@ GRES_URL = getenv("GRES_URL", "")
 
 
 async def get_db_url(flag: bool = False):
+    if GRES_URL:
+        print(f"Found gres url with value: {GRES_URL}")
+        return GRES_URL
     from database.config import DB_URL, collect_db_creds
 
-    if GRES_URL:
-        return GRES_URL
     return await resolve_url(collect_db_creds() if not flag else DB_URL)
 
 
